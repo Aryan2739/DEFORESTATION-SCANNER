@@ -102,9 +102,9 @@ def _get_hero_image_uris():
 
 
 @st.cache_resource(show_spinner=False)
-def _get_analysis_lock():
-    """Serialize expensive raster analyses within this Streamlit process."""
-    return threading.Lock()
+def _get_analysis_semaphore():
+    """Allow up to 3 concurrent raster analyses within this Streamlit process."""
+    return threading.Semaphore(3)
 
 def _get_visitor_session_id():
     """
@@ -701,9 +701,9 @@ def main():
                     st.error(err_msg)
                 st.stop()
 
-            analysis_lock = _get_analysis_lock()
+            analysis_lock = _get_analysis_semaphore()
             if not analysis_lock.acquire(blocking=False):
-                st.warning("Another visitor's analysis is still running. Please retry in a moment.")
+                st.warning("The server is at capacity (3 analyses running). Please retry in a moment.")
                 st.stop()
             try:
                 west, south, east, north = bbox
