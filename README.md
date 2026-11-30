@@ -13,6 +13,6 @@ A Streamlit geospatial workbench that detects multi-spectral **canopy loss** usi
 ## Running the App
 
 ```bash
-python -m pip install -r requirements.txt
-python -m streamlit run ui.py
+pip install -r requirements.txt
+streamlit run ui.py
 ```

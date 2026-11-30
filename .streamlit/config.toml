@@ -6,7 +6,7 @@ secondaryBackgroundColor = "#e9efe9"
 textColor = "#10231a"
 
 [client]
-showErrorDetails = false
+showErrorDetails = "none"
 toolbarMode = "minimal"
 
 [server]
