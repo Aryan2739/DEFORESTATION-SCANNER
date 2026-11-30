@@ -1,18 +1,20 @@
 # Deforestation Scanner
 
-A Streamlit geospatial workbench that detects multi-spectral **canopy loss** using cloud-masked **Sentinel-2 L2A** composites from Microsoft Planetary Computer and validates detections against **Hansen Global Forest Change (GFC)**.
+A full-stack geospatial website (FastAPI backend + interactive HTML/CSS/JS frontend) that detects multi-spectral **canopy loss** using cloud-masked **Sentinel-2 L2A** composites from Microsoft Planetary Computer and validates detections against **Hansen Global Forest Change (GFC)**.
 
 ## Project Structure
 
-- `ui.py` — Streamlit interface, OpenStreetMap/Esri map selector, caveats, and compressed JPEG before/after slider.
-- `analysis.py` — Sentinel-2 STAC queries, spectral index calculation (`NDVI`, `NBR`, `NDWI`), independent canopy loss detection, and Strict + Buffered Hansen GFC validation.
-- `exports.py` — Image compression, animated GIF generation, GeoJSON polygonization, and Markdown/CSV reporting. Analysis results stay in the visitor's Streamlit session and are not written to a shared result file.
-- `app.py` — Compatibility wrapper (`streamlit run app.py` or `streamlit run ui.py`).
+- `server.py` — FastAPI backend API (`/api/config`, `/api/geocode`, `/api/analyze`, `/api/export/markdown`, `/health`) with concurrent multi-user support.
+- `static/` — Website frontend (`index.html`, `styles.css`, `app.js`) with Leaflet interactive map, before/after swipe slider, Chart.js progression graph, and GIS/report downloads.
+- `analysis.py` — Sentinel-2 STAC queries, spectral index calculation (`NDVI`, `NBR`, `NDWI`), canopy loss detection, and Strict + Buffered Hansen GFC validation.
+- `exports.py` — Image compression, animated GIF generation, GeoJSON polygonization, and Markdown/CSV reporting.
 - `test_analysis.py` — Unit test suite covering CRS selection, area limits, date validation, spectral detection, and strict vs. buffered accuracy metrics.
 
-## Running the App
+## Running Locally
 
 ```bash
 pip install -r requirements.txt
-streamlit run ui.py
+uvicorn server:app --host 0.0.0.0 --port 7860
 ```
+
+Then open `http://localhost:7860` in your browser.

@@ -3,6 +3,7 @@
 import calendar
 from collections import defaultdict
 import datetime
+from functools import lru_cache
 import gc
 import json
 import logging
@@ -22,7 +23,6 @@ from rasterio.transform import from_origin
 from rasterio.warp import Resampling, reproject
 from rasterio.windows import from_bounds
 from scipy import ndimage
-import streamlit as st
 import xarray as xr
 
 logger = logging.getLogger(__name__)
@@ -81,7 +81,7 @@ def parse_coords_or_url(url_or_text):
     return None
 
 
-@st.cache_data(show_spinner=False)
+@lru_cache(maxsize=64)
 def geocode_place(query):
     """Geocode a place name using OpenStreetMap Nominatim."""
     params = urllib.parse.urlencode({"q": query, "format": "json", "limit": 1})
@@ -150,7 +150,7 @@ def validate_run_params(bbox, y1, y2, m1, m2, res, timeline, today=None):
     return errors
 
 
-@st.cache_data(show_spinner=False, max_entries=6)
+@lru_cache(maxsize=12)
 def build_composite(bbox, year, m1, m2, max_cloud, res):
     """Query Planetary Computer Sentinel-2 L2A and build a cloud-masked median composite."""
     try:
@@ -303,7 +303,6 @@ def read_hansen_layer(layer, ver, tiles, bbox, shape, transform, crs):
         return None, "Reference data tile download failed."
 
 
-@st.cache_data(show_spinner=False, max_entries=6)
 def hansen_truth(bbox, crs, _transform, shape, y1, y2):
     """Load Hansen GFC lossyear layer and return both Strict and Buffered truth masks."""
     west, south, east, north = bbox
@@ -408,12 +407,6 @@ def accuracy(pred, truth_strict, rgb, truth_buffered=None):
 def generate_optional_ai_briefing(facts, acc):
     """Generate an optional AI briefing if ANTHROPIC_API_KEY is configured on the server."""
     api_key = os.environ.get("ANTHROPIC_API_KEY")
-    if not api_key:
-        try:
-            api_key = st.secrets.get("ANTHROPIC_API_KEY")
-        except Exception:
-            api_key = None
-
     if not api_key:
         return None, None
 

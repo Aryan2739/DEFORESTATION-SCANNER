@@ -26,4 +26,4 @@ RUN mkdir -p /app/.cache /app/assets
 # Hugging Face Spaces routes traffic to port 7860 by default
 EXPOSE 7860
 
-CMD ["streamlit", "run", "ui.py", "--server.port=7860", "--server.address=0.0.0.0"]
+CMD ["sh", "-c", "uvicorn server:app --host 0.0.0.0 --port ${PORT:-7860}"]

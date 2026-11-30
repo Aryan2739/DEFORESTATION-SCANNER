@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Deforestation Scanner | Geospatial Workbench</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <!-- HERO -->
+  <header class="cm-bleed">
+    <div class="cm-hero" role="group" aria-label="Satellite comparison for the Hasdeo Arand site">
+      <div class="cm-image-pair">
+        <figure class="cm-image">
+          <img id="hero-before" src="https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-000.png" alt="Hasdeo Arand PEKB coal mine in 2016, before expansion" />
+        </figure>
+        <figure class="cm-image">
+          <img id="hero-after" src="https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-001.png" alt="Hasdeo Arand site in 2025, after mine expansion" />
+        </figure>
+      </div>
+      <div class="cm-scrim"></div>
+      <div class="cm-top">
+        <span class="cm-brand">
+          <svg class="cm-mark" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M5.5 23.8C7.2 15.2 14.6 7.8 25.4 6.2c1.4 8.5-2 17.4-10 19.3-3.8.9-7.2.3-9.9-1.7Z" fill="#a8d98c"/>
+            <path d="M6.5 26c4.8-4.3 10.2-9.2 16.7-15.2" fill="none" stroke="#214c31" stroke-linecap="round" stroke-width="1.5"/>
+            <path d="M13 20.1c-.4-3-2.3-5.3-5.2-6.4M16.7 16.8c2.8.2 4.9 1.6 6 4" fill="none" stroke="#356644" stroke-linecap="round" stroke-width="1.25"/>
+          </svg>
+          DEFORESTATION SCANNER
+        </span>
+        <span class="cm-spec-tag">REFERENCE CASE STUDY</span>
+      </div>
+      <div class="cm-year cm-y1"><b>2016 | BEFORE</b><span>PEKB coal mine, Chhattisgarh</span></div>
+      <div class="cm-year cm-y2"><b>2025 | AFTER</b><span>Same mine area after expansion</span></div>
+      <div class="cm-split"></div>
+      <div class="cm-copy">
+        <h1 class="cm-h">Hasdeo Arand, India</h1>
+        <p class="cm-sub">Published PlanetScope imagery of the PEKB coal mine area, before and after major expansion. The source study estimates about 1,013 ha of forest cleared by 2025.</p>
+      </div>
+    </div>
+    <div class="cm-facts">
+      <div class="cm-fact"><b>HIGH-RESOLUTION IMAGERY</b><span>Cloud-masked Sentinel-2 satellite composites sharp down to 10 metres</span></div>
+      <div class="cm-fact"><b>VERIFIED RESULTS</b><span>Strict and buffered accuracy checks against UMD Hansen reference data</span></div>
+      <div class="cm-fact"><b>OPEN GIS EXPORTS</b><span>Analyze any custom map area and download GeoJSON polygons, CSV metrics, and PNGs</span></div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKBENCH -->
+  <main class="container">
+    <div class="cm-workbench-head">
+      <div>
+        <div class="cm-workbench-kicker">ANALYSIS WORKBENCH</div>
+        <h2 class="cm-workbench-title">Configure observation</h2>
+      </div>
+      <div class="cm-workbench-status" id="engine-status"><i></i> ANALYSIS ENGINE READY</div>
+    </div>
+
+    <!-- 3-COLUMN CONFIG GRID -->
+    <section class="config-card">
+      <div class="config-grid">
+        <!-- 01 STUDY AREA -->
+        <div class="config-col">
+          <div class="p-label"><span class="p-num">01</span>Study area<span class="p-state">AOI</span></div>
+          <label for="region-preset">Region preset</label>
+          <select id="region-preset"></select>
+
+          <label for="place-search">Place or coordinate search</label>
+          <div class="search-row">
+            <input type="text" id="place-search" placeholder="Place name or lat, lon" />
+            <button type="button" id="search-btn" class="btn-secondary btn-sm">Find</button>
+          </div>
+          <p class="field-caption" id="place-search-msg">Enter coordinates or a place name to locate an area.</p>
+
+          <div class="coords-grid">
+            <div><label for="aoi-west">West</label><input type="number" id="aoi-west" step="0.001" /></div>
+            <div><label for="aoi-south">South</label><input type="number" id="aoi-south" step="0.001" /></div>
+            <div><label for="aoi-east">East</label><input type="number" id="aoi-east" step="0.001" /></div>
+            <div><label for="aoi-north">North</label><input type="number" id="aoi-north" step="0.001" /></div>
+          </div>
+        </div>
+
+        <!-- 02 TIME WINDOW -->
+        <div class="config-col">
+          <div class="p-label"><span class="p-num">02</span>Time window<span class="p-state">DATES</span></div>
+          <div class="two-col">
+            <div>
+              <label for="y1">Baseline year</label>
+              <input type="number" id="y1" min="2017" max="2026" value="2017" />
+            </div>
+            <div>
+              <label for="y2">Target year</label>
+              <input type="number" id="y2" min="2017" max="2026" value="2024" />
+            </div>
+          </div>
+          <div class="months-head">
+            <span>Acquisition months</span>
+            <span id="months-display">OCT - DEC</span>
+          </div>
+          <div class="two-col">
+            <div>
+              <label for="m1">From month</label>
+              <select id="m1"></select>
+            </div>
+            <div>
+              <label for="m2">To month</label>
+              <select id="m2"></select>
+            </div>
+          </div>
+          <p class="field-caption">Cloud-masked seasonal window applied to both years.</p>
+          <p class="field-caption warn-caption hidden" id="hansen-year-note">Note: Hansen GFC reference data covers through 2024. Use Target Year &le; 2024 for non-zero validation metrics.</p>
+        </div>
+
+        <!-- 03 ANALYSIS SETUP -->
+        <div class="config-col">
+          <div class="p-label"><span class="p-num">03</span>Analysis setup<span class="p-state">EXECUTE</span></div>
+          <div class="two-col">
+            <div>
+              <label for="res">Resolution</label>
+              <select id="res">
+                <option value="10">10 m / px</option>
+                <option value="20" selected>20 m / px</option>
+                <option value="40">40 m / px</option>
+              </select>
+            </div>
+            <div>
+              <label for="max-cloud">Max cloud %</label>
+              <input type="number" id="max-cloud" min="5" max="60" value="20" />
+            </div>
+          </div>
+          <div class="checks-row">
+            <label class="check-label"><input type="checkbox" id="timeline" /> Annual timeline</label>
+            <label class="check-label"><input type="checkbox" id="check-acc" checked /> Verify vs. Hansen</label>
+          </div>
+          <button type="button" id="run-btn" class="btn-primary">Run analysis</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ADVANCED THRESHOLDS -->
+    <details class="expander">
+      <summary>Advanced spectral thresholds</summary>
+      <div class="expander-body three-col">
+        <div>
+          <label for="forest-thresh">Baseline NDVI floor: <strong id="forest-thresh-val">0.50</strong></label>
+          <input type="range" id="forest-thresh" min="0.35" max="0.70" step="0.01" value="0.50" />
+        </div>
+        <div>
+          <label for="min-drop">Minimum dNDVI drop: <strong id="min-drop-val">0.22</strong></label>
+          <input type="range" id="min-drop" min="0.15" max="0.50" step="0.01" value="0.22" />
+        </div>
+        <div>
+          <label for="biomass">Aboveground biomass (t/ha): <strong id="biomass-val">200</strong></label>
+          <input type="range" id="biomass" min="100" max="400" step="10" value="200" />
+        </div>
+      </div>
+    </details>
+
+    <!-- CAVEAT -->
+    <aside class="caveat-box">
+      <span class="caveat-mark">!</span>
+      <div class="caveat-copy">
+        <b>What this tool can and cannot tell you</b>
+        <p>Spectral canopy loss (dNDVI / dNBR) detects drops in greenness or moisture. It does not prove permanent deforestation. Wildfires, crop harvests, and dry-season deciduous leaf-fall can look similar in satellite observations.</p>
+      </div>
+      <span class="caveat-meta">INTERPRET WITH CARE</span>
+    </aside>
+
+    <!-- TELEMETRY STRIP -->
+    <div class="t-strip">
+      <div id="telemetry-text"></div>
+      <div><a id="osm-link" href="#" target="_blank" rel="noopener">View on OpenStreetMap</a></div>
+    </div>
+
+    <!-- INTERACTIVE MAP (SHOWN WHEN CUSTOM AOI IS SELECTED) -->
+    <section class="map-card hidden" id="map-section">
+      <div class="p-label">Select area on the map: click to recenter the green box, or draw a rectangle</div>
+      <div id="map"></div>
+    </section>
+
+    <!-- STATUS / ERROR -->
+    <section id="status-box" class="status-box hidden"></section>
+
+    <!-- RESULTS -->
+    <section id="results-section" class="hidden">
+      <div id="warnings-container"></div>
+
+      <div class="metrics-grid">
+        <div class="metric-card"><div class="metric-label">Baseline canopy (ha)</div><div class="metric-val" id="m-baseline">-</div></div>
+        <div class="metric-card"><div class="metric-label">Canopy loss detected (ha)</div><div class="metric-val" id="m-loss">-</div></div>
+        <div class="metric-card"><div class="metric-label">Canopy change (%)</div><div class="metric-val" id="m-pct">-</div></div>
+        <div class="metric-card"><div class="metric-label">Disturbance patches</div><div class="metric-val" id="m-patches">-</div></div>
+        <div class="metric-card"><div class="metric-label">Potential biomass CO2 (t)</div><div class="metric-val" id="m-co2">-</div></div>
+      </div>
+
+      <div class="summary-card">
+        <div class="p-label">Technical Summary</div>
+        <p id="summary-text"></p>
+        <p id="ai-briefing-text" class="field-caption hidden"></p>
+      </div>
+
+      <!-- TABS -->
+      <div class="tabs-bar" id="tabs-bar">
+        <button class="tab-btn active" data-tab="overlay">Canopy Loss Overlay</button>
+        <button class="tab-btn" data-tab="split">Split Comparison</button>
+        <button class="tab-btn hidden" data-tab="timeline" id="tab-btn-timeline">Annual Progression</button>
+        <button class="tab-btn hidden" data-tab="hansen" id="tab-btn-hansen">Hansen GFC Validation</button>
+        <button class="tab-btn" data-tab="notes">Field Notes &amp; Export</button>
+      </div>
+
+      <div class="tab-panel active" id="tab-overlay">
+        <img id="overlay-img" class="result-img" alt="Canopy loss overlay" />
+        <p class="img-caption" id="overlay-caption"></p>
+      </div>
+
+      <div class="tab-panel" id="tab-split">
+        <div class="swipe-wrap" id="swipe-wrap">
+          <img id="swipe-after" alt="After composite" />
+          <img id="swipe-before" alt="Before composite" />
+          <div class="swipe-line" id="swipe-line"></div>
+          <div class="swipe-handle" id="swipe-handle">SLIDE</div>
+          <div class="swipe-label left" id="swipe-label-b"></div>
+          <div class="swipe-label right" id="swipe-label-a"></div>
+          <input type="range" min="0" max="100" value="50" id="swipe-range" class="swipe-range" />
+        </div>
+        <div class="two-col side-by-side">
+          <div>
+            <img id="side-before" class="result-img" alt="Baseline composite" />
+            <p class="img-caption" id="side-before-cap"></p>
+          </div>
+          <div>
+            <img id="side-after" class="result-img" alt="Target composite" />
+            <p class="img-caption" id="side-after-cap"></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="tab-timeline">
+        <div class="tl-controls">
+          <label for="tl-year-slider">Select Year: <strong id="tl-year-val"></strong></label>
+          <input type="range" id="tl-year-slider" min="0" max="0" value="0" />
+        </div>
+        <img id="tl-frame-img" class="result-img" alt="Timeline frame" />
+        <p class="img-caption" id="tl-frame-cap"></p>
+        <div class="chart-wrap"><canvas id="tl-chart"></canvas></div>
+        <button type="button" id="dl-gif-btn" class="btn-secondary hidden">Download Time-Series GIF</button>
+      </div>
+
+      <div class="tab-panel" id="tab-hansen">
+        <p class="hansen-desc"><strong>Strict Score (Exact Pixel &amp; Exact Year Window):</strong> Direct pixel-by-pixel comparison between independent Sentinel-2 detection and Hansen GFC.</p>
+        <div class="metrics-grid four-col" id="hansen-strict-grid"></div>
+        <p class="hansen-desc"><strong>Buffered Score (+/-1 Pixel, +/-1 Year Tolerance):</strong> Accounts for 10/20 m Sentinel-2 vs. 30 m Landsat pixel registration offsets and late-year acquisition timing differences.</p>
+        <div class="metrics-grid four-col" id="hansen-buf-grid"></div>
+        <div class="info-box">
+          <b>What these scores mean:</b>
+          <ul>
+            <li><b>Precision:</b> Fraction of flagged Sentinel-2 canopy loss pixels that also appear in Hansen GFC.</li>
+            <li><b>Recall:</b> Fraction of Hansen GFC loss pixels captured by this detector.</li>
+            <li><b>F1 Score &amp; IoU:</b> Combined overlap scores (0 = no overlap, 1 = identical).</li>
+          </ul>
+        </div>
+        <img id="hansen-img" class="result-img" alt="Hansen GFC comparison" />
+        <p class="img-caption">Green = Agreement with Hansen GFC | Red = Flagged only by Sentinel-2 | Blue = Flagged only by Hansen GFC</p>
+      </div>
+
+      <div class="tab-panel" id="tab-notes">
+        <label for="field-notes">Regional Investigation Notes</label>
+        <textarea id="field-notes" rows="5" placeholder="Record local context (e.g., dry deciduous phenology, fire history, crop harvest, or verified clearing)..."></textarea>
+      </div>
+
+      <!-- DOWNLOAD BAR -->
+      <div class="download-grid">
+        <button type="button" id="dl-md" class="btn-secondary">Download Report (.MD)</button>
+        <button type="button" id="dl-csv" class="btn-secondary">Download Telemetry (.CSV)</button>
+        <button type="button" id="dl-png" class="btn-secondary">Download Loss Raster (.PNG)</button>
+        <button type="button" id="dl-geojson" class="btn-secondary">Download Polygons (.GEOJSON)</button>
+      </div>
+    </section>
+
+    <section id="empty-state" class="empty-card">
+      <div class="p-label">No results yet</div>
+      <ol>
+        <li>Pick an area on the map or from the list.</li>
+        <li>Choose the two years you want to compare.</li>
+        <li>Press <strong>Run analysis</strong>. Your results will show up here.</li>
+      </ol>
+    </section>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="cm-foot">
+    <div class="cm-foot-grid">
+      <div>
+        <div class="cm-foot-copy" id="footer-copy">&copy; 2026 Deforestation Scanner</div>
+        <div class="cm-foot-note">Results are automated spectral estimates from Sentinel-2 imagery. Fire, seasonal leaf-fall, and crop rotation can resemble canopy loss. Always verify on the ground.</div>
+      </div>
+      <div>
+        <div class="cm-foot-head">Data and credits</div>
+        <a class="cm-link" href="https://www.esa.int/Applications/Observing_the_Earth/Copernicus/Sentinel-2" target="_blank" rel="noopener">Sentinel-2 satellite images (ESA)</a>
+        <a class="cm-link" href="https://planetarycomputer.microsoft.com" target="_blank" rel="noopener">Microsoft Planetary Computer</a>
+        <a class="cm-link" href="https://glad.earthengine.app/view/global-forest-change" target="_blank" rel="noopener">Hansen Global Forest Change</a>
+        <a class="cm-link" href="https://sgveeravalli.com/blog/2025/hasdeoarand/" target="_blank" rel="noopener">Hasdeo Arand PlanetScope comparison and study</a>
+      </div>
+      <div>
+        <div class="cm-foot-head">Legal &amp; Documentation</div>
+        <a class="cm-link" href="#" id="open-privacy">Privacy Policy</a>
+        <a class="cm-link" href="#" id="open-terms">Terms &amp; Conditions</a>
+        <a class="cm-link" id="contact-link" href="mailto:konoha.labs0@gmail.com">Inquiries: konoha.labs0@gmail.com</a>
+        <a class="cm-link" href="https://github.com/Aryan2739/DEFORESTATION-SCANNER/issues" target="_blank" rel="noopener">GitHub Issue Tracker</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- MODAL -->
+  <div id="modal-overlay" class="modal-overlay hidden">
+    <div class="modal-card">
+      <button type="button" id="modal-close" class="modal-close">&times;</button>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
