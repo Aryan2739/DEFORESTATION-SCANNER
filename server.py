@@ -12,7 +12,7 @@ import urllib.request
 from typing import Dict, List, Optional
 import uuid
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -72,6 +72,9 @@ app.add_middleware(
 # Thread pool for concurrent satellite raster analyses (2 workers to stay safe on 512MB RAM, extra jobs queue cleanly)
 _executor = ThreadPoolExecutor(max_workers=2)
 _jobs: Dict[str, dict] = {}
+_ip_requests: Dict[str, List[float]] = {}
+_RATE_LIMIT_MAX = 5
+_RATE_LIMIT_WINDOW = 600  # 10 minutes
 
 
 def _ensure_hero_images():
@@ -342,8 +345,29 @@ async def _execute_job(job_id: str, req: AnalyzeRequest):
         _jobs[job_id]["error"] = "Satellite analysis failed. Please try a smaller area or 40 m resolution."
 
 
+def _check_rate_limit(request: Request):
+    forwarded = request.headers.get("x-forwarded-for")
+    client_ip = forwarded.split(",")[0].strip() if forwarded else (request.client.host if request.client else "unknown")
+    now = time.time()
+    cutoff = now - _RATE_LIMIT_WINDOW
+    history = [t for t in _ip_requests.get(client_ip, []) if t > cutoff]
+    if len(history) >= _RATE_LIMIT_MAX:
+        wait_sec = max(1, int(history[0] + _RATE_LIMIT_WINDOW - now))
+        raise HTTPException(
+            status_code=429,
+            detail=f"Rate limit reached ({_RATE_LIMIT_MAX} analyses per 10 minutes). Please wait {wait_sec}s before running another scan.",
+        )
+    history.append(now)
+    _ip_requests[client_ip] = history
+    if len(_ip_requests) > 1000:
+        for k in list(_ip_requests.keys()):
+            if not _ip_requests[k] or _ip_requests[k][-1] <= cutoff:
+                _ip_requests.pop(k, None)
+
+
 @app.post("/api/analyze")
-async def api_analyze(req: AnalyzeRequest):
+async def api_analyze(req: AnalyzeRequest, request: Request):
+    _check_rate_limit(request)
     _cleanup_old_jobs()
     bbox = tuple(float(x) for x in req.bbox)
     errors = validate_run_params(
