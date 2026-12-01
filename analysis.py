@@ -150,7 +150,7 @@ def validate_run_params(bbox, y1, y2, m1, m2, res, timeline, today=None):
     return errors
 
 
-@lru_cache(maxsize=12)
+@lru_cache(maxsize=4)
 def build_composite(bbox, year, m1, m2, max_cloud, res):
     """Query Planetary Computer Sentinel-2 L2A and build a cloud-masked median composite."""
     try:
@@ -181,7 +181,7 @@ def build_composite(bbox, year, m1, m2, max_cloud, res):
 
     selected = []
     for tile_items in by_tile.values():
-        clearest = sorted(tile_items, key=lambda i: i.properties.get("eo:cloud_cover", 100))[:6]
+        clearest = sorted(tile_items, key=lambda i: i.properties.get("eo:cloud_cover", 100))[:3]
         selected.extend(clearest)
 
     crs = utm_crs(bbox)

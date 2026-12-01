@@ -7,8 +7,10 @@ import gc
 import logging
 import os
 from pathlib import Path
+import time
 import urllib.request
-from typing import List, Optional
+from typing import Dict, List, Optional
+import uuid
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -67,9 +69,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Thread pool for concurrent satellite raster analyses (supports multiple simultaneous users)
-_executor = ThreadPoolExecutor(max_workers=4)
-_analysis_semaphore = asyncio.Semaphore(4)
+# Thread pool for concurrent satellite raster analyses (2 workers to stay safe on 512MB RAM, extra jobs queue cleanly)
+_executor = ThreadPoolExecutor(max_workers=2)
+_jobs: Dict[str, dict] = {}
 
 
 def _ensure_hero_images():
@@ -121,7 +123,11 @@ class MarkdownExportRequest(BaseModel):
     story: str = ""
 
 
-def _run_analysis_sync(req: AnalyzeRequest) -> dict:
+def _run_analysis_sync(req: AnalyzeRequest, job_id: Optional[str] = None) -> dict:
+    def set_progress(msg: str):
+        if job_id and job_id in _jobs:
+            _jobs[job_id]["progress"] = msg
+
     bbox = tuple(float(x) for x in req.bbox)
     today = datetime.date.today()
 
@@ -134,6 +140,7 @@ def _run_analysis_sync(req: AnalyzeRequest) -> dict:
     west, south, east, north = bbox
     years = list(range(req.y1 + 1, req.y2 + 1)) if req.timeline else [req.y2]
 
+    set_progress(f"Compositing baseline Sentinel-2 L2A tiles for {req.y1}...")
     base_comp, base_err = build_composite(bbox, req.y1, req.m1, req.m2, req.max_cloud, req.res)
     if base_comp is None:
         raise RuntimeError(base_err or f"Failed to build baseline composite for {req.y1}.")
@@ -151,6 +158,7 @@ def _run_analysis_sync(req: AnalyzeRequest) -> dict:
     H, W = H_b, W_b
 
     for yr in years:
+        set_progress(f"Compositing target Sentinel-2 L2A tiles for {yr} & detecting canopy change...")
         yr_comp, yr_err = build_composite(bbox, yr, req.m1, req.m2, req.max_cloud, req.res)
         if yr_comp is None:
             raise RuntimeError(yr_err or f"Failed to build composite for {yr}.")
@@ -184,6 +192,7 @@ def _run_analysis_sync(req: AnalyzeRequest) -> dict:
     hansen_warnings = []
     acc = acc_img = last_year = hansen_ver = None
     if req.check_acc:
+        set_progress("Loading Hansen GFC reference layers for validation...")
         h_res, h_err = hansen_truth(bbox, crs, transform, (H, W), req.y1, req.y2)
         if h_err:
             hansen_warnings.append(h_err)
@@ -307,25 +316,68 @@ async def api_geocode(q: str = Query(..., min_length=1)):
     return {"lat": lat, "lon": lon, "display_name": display_name}
 
 
+def _cleanup_old_jobs():
+    now = time.time()
+    stale = [jid for jid, info in _jobs.items() if now - info.get("created_at", now) > 1200]
+    for jid in stale:
+        _jobs.pop(jid, None)
+
+
+async def _execute_job(job_id: str, req: AnalyzeRequest):
+    loop = asyncio.get_running_loop()
+    _jobs[job_id]["status"] = "running"
+    try:
+        result = await loop.run_in_executor(_executor, _run_analysis_sync, req, job_id)
+        _jobs[job_id]["status"] = "done"
+        _jobs[job_id]["result"] = result
+    except ValueError as exc:
+        _jobs[job_id]["status"] = "error"
+        _jobs[job_id]["error"] = str(exc)
+    except RuntimeError as exc:
+        _jobs[job_id]["status"] = "error"
+        _jobs[job_id]["error"] = str(exc)
+    except Exception:
+        logger.exception("Unexpected analysis error")
+        _jobs[job_id]["status"] = "error"
+        _jobs[job_id]["error"] = "Satellite analysis failed. Please try a smaller area or 40 m resolution."
+
+
 @app.post("/api/analyze")
 async def api_analyze(req: AnalyzeRequest):
-    if _analysis_semaphore.locked():
-        raise HTTPException(
-            status_code=429,
-            detail="Server is currently running 4 analyses simultaneously. Please retry in a few seconds.",
-        )
-    async with _analysis_semaphore:
-        loop = asyncio.get_running_loop()
-        try:
-            result = await loop.run_in_executor(_executor, _run_analysis_sync, req)
-            return JSONResponse(content=result)
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc))
-        except RuntimeError as exc:
-            raise HTTPException(status_code=502, detail=str(exc))
-        except Exception as exc:
-            logger.exception("Unexpected analysis error")
-            raise HTTPException(status_code=500, detail="Satellite analysis failed. Please try a smaller area or retry.")
+    _cleanup_old_jobs()
+    bbox = tuple(float(x) for x in req.bbox)
+    errors = validate_run_params(
+        bbox, req.y1, req.y2, req.m1, req.m2, req.res, req.timeline, today=datetime.date.today()
+    )
+    if errors:
+        raise HTTPException(status_code=400, detail=" ".join(errors))
+
+    job_id = uuid.uuid4().hex[:12]
+    _jobs[job_id] = {
+        "status": "queued",
+        "progress": "Queued for satellite processing...",
+        "result": None,
+        "error": None,
+        "created_at": time.time(),
+    }
+    asyncio.create_task(_execute_job(job_id, req))
+    return {"job_id": job_id}
+
+
+@app.get("/api/jobs/{job_id}")
+async def api_job_status(job_id: str):
+    job = _jobs.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found or expired.")
+    if job["status"] == "done":
+        result = job["result"]
+        _jobs.pop(job_id, None)
+        return {"status": "done", "result": result}
+    if job["status"] == "error":
+        err = job["error"]
+        _jobs.pop(job_id, None)
+        return {"status": "error", "error": err}
+    return {"status": job["status"], "progress": job["progress"]}
 
 
 @app.post("/api/export/markdown")

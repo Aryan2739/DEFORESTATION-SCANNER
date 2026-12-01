@@ -295,21 +295,53 @@ async function runAnalysis() {
   };
 
   try {
-    const resp = await fetch("/api/analyze", {
+    const startResp = await fetch("/api/analyze", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    const data = await resp.json();
-    if (!resp.ok) {
-      showStatus(data.detail || "Analysis failed.", true);
+    const startText = await startResp.text();
+    let startData = {};
+    try { startData = JSON.parse(startText); } catch {}
+    if (!startResp.ok) {
+      showStatus(startData.detail || `Server error (${startResp.status}).`, true);
       return;
     }
-    el("status-box").classList.add("hidden");
-    renderResults(data);
-    el("results-section").scrollIntoView({ behavior: "smooth" });
-  } catch {
-    showStatus("Network error while communicating with the analysis server. Please retry.", true);
+
+    const jobId = startData.job_id;
+    while (true) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const pollResp = await fetch(`/api/jobs/${jobId}`);
+      const pollText = await pollResp.text();
+      let pollData = {};
+      try {
+        pollData = JSON.parse(pollText);
+      } catch {
+        showStatus(`Server returned HTTP ${pollResp.status} (likely out of memory on 512 MB tier — try 40 m resolution or a smaller area).`, true);
+        return;
+      }
+
+      if (!pollResp.ok) {
+        showStatus(pollData.detail || `Server error (${pollResp.status}).`, true);
+        return;
+      }
+
+      if (pollData.status === "done") {
+        el("status-box").classList.add("hidden");
+        renderResults(pollData.result);
+        el("results-section").scrollIntoView({ behavior: "smooth" });
+        return;
+      }
+      if (pollData.status === "error") {
+        showStatus(pollData.error || "Analysis failed.", true);
+        return;
+      }
+      if (pollData.progress) {
+        showStatus(pollData.progress);
+      }
+    }
+  } catch (err) {
+    showStatus(`Connection interrupted (${err?.message || "network error"}). Please retry with 40 m resolution or a smaller area.`, true);
   } finally {
     btn.disabled = false;
     btn.textContent = "Run analysis";
