@@ -1,12 +1,10 @@
-"""Export utilities, image compression, report formatting, and session-scoped persistence."""
+"""Export utilities, image compression, and report formatting."""
 
 import base64
 import csv
 import io
 import json
 import logging
-from pathlib import Path
-import pickle
 import re
 
 import numpy as np
@@ -15,16 +13,6 @@ from rasterio.features import shapes
 from rasterio.warp import transform_geom
 
 logger = logging.getLogger(__name__)
-
-CACHE_DIR = Path(".cache")
-
-
-def _session_cache_file(session_id=None):
-    """Return a cache file path isolated to the visitor's session ID."""
-    safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(session_id or ""))
-    if not safe_id:
-        return None
-    return CACHE_DIR / f"result_{safe_id}.pkl"
 
 
 def make_overlay(rgb, loss):
@@ -179,49 +167,3 @@ def make_metrics_csv(r):
                 for k, v in acc[mode].items():
                     writer.writerow([f"{mode}_{k}", str(v)])
     return buf.getvalue()
-
-
-def save_last_result(result_dict, session_id=None):
-    """Persist the analysis result scoped to the current visitor's session_id."""
-    cache_file = _session_cache_file(session_id)
-    if cache_file is None:
-        return None
-    try:
-        CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        for old_file in CACHE_DIR.glob("result_*.pkl"):
-            try:
-                if (old_file.stat().st_mtime + 86400) < Path().stat().st_mtime:
-                    old_file.unlink()
-            except OSError:
-                pass
-        with open(cache_file, "wb") as fh:
-            pickle.dump(result_dict, fh, protocol=pickle.HIGHEST_PROTOCOL)
-        return None
-    except Exception as exc:
-        logger.warning("Failed to persist result to %s: %s", cache_file, exc)
-        return str(exc)
-
-
-def load_last_result(session_id=None):
-    """Load the visitor's own cached analysis result if available."""
-    cache_file = _session_cache_file(session_id)
-    if cache_file is None or not cache_file.exists():
-        return None
-    try:
-        with open(cache_file, "rb") as fh:
-            return pickle.load(fh)
-    except Exception as exc:
-        logger.warning("Could not load cached result from %s: %s", cache_file, exc)
-        return None
-
-
-def clear_last_result(session_id=None):
-    """Remove the visitor's persisted analysis result from disk."""
-    cache_file = _session_cache_file(session_id)
-    if cache_file is None:
-        return
-    try:
-        if cache_file.exists():
-            cache_file.unlink()
-    except OSError as exc:
-        logger.warning("Could not remove cached result file: %s", exc)

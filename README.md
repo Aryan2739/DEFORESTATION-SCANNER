@@ -6,15 +6,7 @@ A full-stack geospatial website (FastAPI backend + interactive HTML/CSS/JS front
 
 ## Demo
 
-
-
-
-
 https://github.com/user-attachments/assets/955a35ae-c6b4-4461-975d-a117baf05df5
-
-
-
-
 
 ## Project Structure
 
