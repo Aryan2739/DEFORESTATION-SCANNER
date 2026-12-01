@@ -1,5 +1,7 @@
 # Deforestation Scanner
 
+🌐 **Live Website:** **https://deforestation-scanner.onrender.com/**
+
 A full-stack geospatial website (FastAPI backend + interactive HTML/CSS/JS frontend) that detects multi-spectral **canopy loss** using cloud-masked **Sentinel-2 L2A** composites from Microsoft Planetary Computer and validates detections against **Hansen Global Forest Change (GFC)**.
 
 ## Project Structure
