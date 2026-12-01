@@ -3,4 +3,4 @@ __pycache__/
 .streamlit/secrets.toml
 assets/
 *.pkl
-brag-output/composition/
+brag-output/

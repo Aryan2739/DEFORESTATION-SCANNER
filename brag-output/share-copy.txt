@@ -1,3 +1,0 @@
-Introducing Deforestation Scanner: cloud-masked Sentinel-2 satellite composites sharp down to 10 metres, with strict & buffered Hansen GFC validation and open GeoJSON/CSV/PNG exports.
-
-Live at https://deforestation-scanner.onrender.com/

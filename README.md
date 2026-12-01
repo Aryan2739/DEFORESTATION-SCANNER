@@ -4,6 +4,12 @@
 
 A full-stack geospatial website (FastAPI backend + interactive HTML/CSS/JS frontend) that detects multi-spectral **canopy loss** using cloud-masked **Sentinel-2 L2A** composites from Microsoft Planetary Computer and validates detections against **Hansen Global Forest Change (GFC)**.
 
+## Demo
+
+[![Deforestation Scanner Demo](./demo-poster.jpg)](https://github.com/Aryan2739/DEFORESTATION-SCANNER/blob/main/demo.mp4)
+
+▶ **[Watch Demo Video (demo.mp4)](./demo.mp4)**
+
 ## Project Structure
 
 - `server.py` — FastAPI backend API (`/api/config`, `/api/geocode`, `/api/analyze`, `/api/export/markdown`, `/health`) with concurrent multi-user support.
