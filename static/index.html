@@ -122,9 +122,9 @@
             <div>
               <label for="res">Resolution</label>
               <select id="res">
-                <option value="10">10 m / px</option>
-                <option value="20" selected>20 m / px</option>
-                <option value="40">40 m / px</option>
+                <option value="10">10 m / px (Max detail · ≤ 150 km²)</option>
+                <option value="20" selected>20 m / px (Default · ≤ 500 km²)</option>
+                <option value="40">40 m / px (Fast · ≤ 900 km²)</option>
               </select>
             </div>
             <div>
@@ -136,6 +136,7 @@
             <label class="check-label"><input type="checkbox" id="timeline" /> Annual timeline</label>
             <label class="check-label"><input type="checkbox" id="check-acc" checked /> Verify vs. Hansen</label>
           </div>
+          <p class="field-caption">Default: 20 m/px (recommended). Max detail: 10 m/px.</p>
           <button type="button" id="run-btn" class="btn-primary">Run analysis</button>
         </div>
       </div>
