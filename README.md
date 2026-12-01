@@ -8,7 +8,11 @@ A full-stack geospatial website (FastAPI backend + interactive HTML/CSS/JS front
 
 
 
-https://github.com/user-attachments/assets/960dce4f-0996-46d6-a039-110f57ec14d1
+
+
+https://github.com/user-attachments/assets/955a35ae-c6b4-4461-975d-a117baf05df5
+
+
 
 
 
