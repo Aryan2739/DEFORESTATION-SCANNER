@@ -6,9 +6,7 @@ A full-stack geospatial website (FastAPI backend + interactive HTML/CSS/JS front
 
 ## Demo
 
-[![Deforestation Scanner Demo](./demo-poster.jpg)](https://github.com/Aryan2739/DEFORESTATION-SCANNER/blob/main/demo.mp4)
-
-▶ **[Watch Demo Video (demo.mp4)](./demo.mp4)**
+https://github.com/Aryan2739/DEFORESTATION-SCANNER/raw/main/demo.mp4
 
 ## Project Structure
 
