@@ -5,6 +5,7 @@
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Sentinel-2](https://img.shields.io/badge/Sentinel--2-L2A-1f5c3f?style=for-the-badge)](https://planetarycomputer.microsoft.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](./LICENSE)
 
 🌐 **Live Website:** **https://deforestation-scanner.onrender.com/**
 
