@@ -1,13 +1,13 @@
 # Deforestation Scanner
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Render-267349?style=for-the-badge&logo=render&logoColor=white)](https://deforestation-scanner.onrender.com/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-deforestation--scanner.tech-267349?style=for-the-badge)](https://deforestation-scanner.tech/)
 [![GitHub Stars](https://img.shields.io/github/stars/Aryan2739/DEFORESTATION-SCANNER?style=for-the-badge&color=10231a)](https://github.com/Aryan2739/DEFORESTATION-SCANNER/stargazers)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Sentinel-2](https://img.shields.io/badge/Sentinel--2-L2A-1f5c3f?style=for-the-badge)](https://planetarycomputer.microsoft.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)](./LICENSE)
 
-🌐 **Live Website:** **https://deforestation-scanner.onrender.com/**
+🌐 **Live Website:** **https://deforestation-scanner.tech/**
 
 A full-stack geospatial website (FastAPI backend + interactive HTML/CSS/JS frontend) that detects multi-spectral **canopy loss** using cloud-masked **Sentinel-2 L2A** composites from Microsoft Planetary Computer and validates detections against **Hansen Global Forest Change (GFC)**.
 
