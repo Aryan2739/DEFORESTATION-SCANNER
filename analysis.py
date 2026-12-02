@@ -83,12 +83,13 @@ def parse_coords_or_url(url_or_text):
 
 @lru_cache(maxsize=64)
 def geocode_place(query):
-    """Geocode a place name using OpenStreetMap Nominatim."""
+    """Geocode a place name using OpenStreetMap Nominatim, with Photon and Open-Meteo fallbacks."""
+    # 1. Try Nominatim
     params = urllib.parse.urlencode({"q": query, "format": "json", "limit": 1})
     url = f"https://nominatim.openstreetmap.org/search?{params}"
-    req = urllib.request.Request(url, headers={"User-Agent": "CanopyObservatory/2.1"})
+    req = urllib.request.Request(url, headers={"User-Agent": "DeforestationScanner/2.0 (https://deforestation-scanner.tech)"})
     try:
-        with urllib.request.urlopen(req, timeout=8) as resp:
+        with urllib.request.urlopen(req, timeout=6) as resp:
             data = json.loads(resp.read().decode("utf-8"))
             if data:
                 return (
@@ -96,15 +97,42 @@ def geocode_place(query):
                     float(data[0]["lon"]),
                     data[0]["display_name"],
                 ), None
+    except Exception as exc:
+        logger.warning("Nominatim geocoding failed (%s), trying fallback", exc)
+
+    # 2. Fallback to Photon (Komoot OSM geocoder, cloud-friendly)
+    try:
+        p_params = urllib.parse.urlencode({"q": query, "limit": 1})
+        p_url = f"https://photon.komoot.io/api/?{p_params}"
+        p_req = urllib.request.Request(p_url, headers={"User-Agent": "DeforestationScanner/2.0"})
+        with urllib.request.urlopen(p_req, timeout=6) as resp:
+            pdata = json.loads(resp.read().decode("utf-8"))
+            feats = pdata.get("features") or []
+            if feats:
+                lon, lat = feats[0]["geometry"]["coordinates"][:2]
+                props = feats[0].get("properties", {})
+                parts = [props.get(k) for k in ("name", "state", "country") if props.get(k)]
+                display = ", ".join(parts) if parts else query
+                return (float(lat), float(lon), display), None
+    except Exception as exc:
+        logger.warning("Photon geocoding failed (%s), trying Open-Meteo", exc)
+
+    # 3. Fallback to Open-Meteo Geocoding
+    try:
+        m_params = urllib.parse.urlencode({"name": query, "count": 1, "format": "json"})
+        m_url = f"https://geocoding-api.open-meteo.com/v1/search?{m_params}"
+        m_req = urllib.request.Request(m_url, headers={"User-Agent": "DeforestationScanner/2.0"})
+        with urllib.request.urlopen(m_req, timeout=6) as resp:
+            mdata = json.loads(resp.read().decode("utf-8"))
+            results = mdata.get("results") or []
+            if results:
+                r0 = results[0]
+                parts = [r0.get(k) for k in ("name", "admin1", "country") if r0.get(k)]
+                display = ", ".join(parts) if parts else query
+                return (float(r0["latitude"]), float(r0["longitude"]), display), None
             return None, f"No matching location found for '{query}'."
-    except urllib.error.HTTPError as exc:
-        logger.warning("Geocoding HTTP error: %s", exc)
-        return None, f"Geocoding service returned HTTP {exc.code}."
-    except urllib.error.URLError:
-        logger.exception("Place geocoding request failed")
-        return None, "Location lookup failed. Please retry or enter coordinates."
     except Exception:
-        logger.exception("Unexpected place geocoding failure")
+        logger.exception("All geocoding services failed")
         return None, "Location lookup failed. Please retry or enter coordinates."
 
 

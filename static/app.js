@@ -177,6 +177,12 @@ function renderResults(r) {
   el("empty-state").classList.add("hidden");
   el("results-section").classList.remove("hidden");
 
+  // Reset to Canopy Loss Overlay tab on every new scan so hidden tabs don't stay active
+  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+  document.querySelector('.tab-btn[data-tab="overlay"]').classList.add("active");
+  el("tab-overlay").classList.add("active");
+
   const warnBox = el("warnings-container");
   warnBox.innerHTML = "";
   (r.warnings || []).forEach((w) => {
