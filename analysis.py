@@ -28,9 +28,9 @@ import xarray as xr
 logger = logging.getLogger(__name__)
 
 PRESETS = {
-    "Nagpur: Pench / Ramtek Corridor": (79.18, 21.42, 79.36, 21.60),
-    "Chandrapur: Ballarpur / Tadoba Buffer": (79.32, 19.82, 79.50, 20.00),
-    "Pune: Mulshi / Tamhini Ghats": (73.32, 18.42, 73.50, 18.60),
+    "Rondônia: Amazon Arc, Brazil": (-62.06, -10.06, -61.94, -9.94),
+    "East Kalimantan: Borneo, Indonesia": (117.08, 0.42, 117.20, 0.54),
+    "Chandrapur: Tadoba Buffer, India": (79.32, 19.82, 79.44, 19.94),
     "Select on Map / Custom AOI": None,
 }
 
