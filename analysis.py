@@ -208,8 +208,9 @@ def build_composite(bbox, year, m1, m2, max_cloud, res):
         by_tile[item.properties.get("s2:mgrs_tile", "default")].append(item)
 
     selected = []
+    max_scenes = 2 if res <= 10 else 3
     for tile_items in by_tile.values():
-        clearest = sorted(tile_items, key=lambda i: i.properties.get("eo:cloud_cover", 100))[:3]
+        clearest = sorted(tile_items, key=lambda i: i.properties.get("eo:cloud_cover", 100))[:max_scenes]
         selected.extend(clearest)
 
     crs = utm_crs(bbox)
