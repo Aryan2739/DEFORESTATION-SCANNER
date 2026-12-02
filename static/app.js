@@ -315,9 +315,21 @@ async function runAnalysis() {
     }
 
     const jobId = startData.job_id;
+    let netRetries = 0;
     while (true) {
       await new Promise((r) => setTimeout(r, 2000));
-      const pollResp = await fetch(`/api/jobs/${jobId}`);
+      let pollResp;
+      try {
+        pollResp = await fetch(`/api/jobs/${jobId}`);
+        netRetries = 0;
+      } catch (pollErr) {
+        netRetries += 1;
+        if (netRetries <= 5) {
+          showStatus(`Reconnecting to analysis server (${netRetries}/5)...`);
+          continue;
+        }
+        throw pollErr;
+      }
       const pollText = await pollResp.text();
       let pollData = {};
       try {
