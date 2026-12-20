@@ -640,6 +640,7 @@ input[type="checkbox"], input[type="range"] {
   user-select: none;
 }
 
+.swipe-wrap canvas,
 .swipe-wrap img {
   display: block;
   width: 100%;
@@ -692,6 +693,10 @@ input[type="checkbox"], input[type="range"] {
   font-weight: 600;
   z-index: 6;
   pointer-events: none;
+  max-width: calc(50% - 14px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .swipe-label.left { left: 10px; }
@@ -829,4 +834,16 @@ input[type="checkbox"], input[type="range"] {
   .metrics-grid.four-col {
     grid-template-columns: 1fr 1fr;
   }
+}
+
+@media (max-width: 600px) {
+  .swipe-label {
+    top: 6px;
+    padding: 3px 6px;
+    font-size: 9px;
+    letter-spacing: -0.01em;
+    max-width: calc(50% - 10px);
+  }
+  .swipe-label.left { left: 6px; }
+  .swipe-label.right { right: 6px; }
 }

@@ -1,0 +1,1007 @@
+/* Web Worker: AWS Earth Search Sentinel-2 L2A STAC + geotiff.js composite + canopy loss detection */
+"use strict";
+
+importScripts("https://cdn.jsdelivr.net/npm/geotiff@3.0.5/dist-browser/geotiff.js");
+importScripts("./geo.js");
+
+const STAC_SEARCH_URL = "https://earth-search.aws.element84.com/v1/search";
+const BAD_SCL = new Uint8Array(256);
+for (const code of [0, 1, 3, 6, 8, 9, 10, 11]) {
+  BAD_SCL[code] = 1;
+}
+
+const SPEC_BANDS = ["green", "red", "nir", "swir22"];
+const COMPOSITE_CACHE_LIMIT = 4;
+const compositeCache = new Map();
+
+function postProgress(requestId, message) {
+  self.postMessage({ type: "progress", requestId, message });
+}
+
+function getCacheKey(bbox, year, m1, m2, maxCloud, res) {
+  return [
+    bbox.map((v) => v.toFixed(5)).join(","),
+    year,
+    m1,
+    m2,
+    maxCloud,
+    res,
+  ].join("|");
+}
+
+function cacheGet(key) {
+  if (!compositeCache.has(key)) return null;
+  const val = compositeCache.get(key);
+  // Refresh LRU recency
+  compositeCache.delete(key);
+  compositeCache.set(key, val);
+  return val;
+}
+
+function cacheSet(key, val) {
+  if (compositeCache.has(key)) compositeCache.delete(key);
+  compositeCache.set(key, val);
+  while (compositeCache.size > COMPOSITE_CACHE_LIMIT) {
+    const oldestKey = compositeCache.keys().next().value;
+    compositeCache.delete(oldestKey);
+  }
+}
+
+function tileKeyForItem(item) {
+  const p = item.properties || {};
+  if (p["grid:code"]) return p["grid:code"];
+  if (p["mgrs:utm_zone"] && p["mgrs:latitude_band"] && p["mgrs:grid_square"]) {
+    return `MGRS-${p["mgrs:utm_zone"]}${p["mgrs:latitude_band"]}${p["mgrs:grid_square"]}`;
+  }
+  return p["s2:mgrs_tile"] || "default";
+}
+
+function getRawScaleOffset(asset, item) {
+  const rb = asset?.["raster:bands"]?.[0];
+  const scale = typeof rb?.scale === "number" ? rb.scale : 0.0001;
+  let offset = typeof rb?.offset === "number" ? rb.offset : null;
+  if (offset === null) {
+    const p = item.properties || {};
+    if (p["earthsearch:boa_offset_applied"] === true) {
+      offset = 0.0;
+    } else if (typeof p.datetime === "string" && p.datetime.slice(0, 10) >= "2022-01-25") {
+      offset = -0.1;
+    } else {
+      offset = 0.0;
+    }
+  }
+  return { scale, offset };
+}
+
+function percentileFromSorted(sorted, len, p) {
+  if (len === 0) return NaN;
+  const idx = (len - 1) * p;
+  const lo = Math.floor(idx);
+  const hi = Math.min(len - 1, Math.ceil(idx));
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (idx - lo);
+}
+
+// Element 84's sentinel-cogs bucket already removes the +1000 BOA offset from COG pixels,
+// even when STAC raster:bands[0].offset still reports -0.1 (and occasionally when
+// earthsearch:boa_offset_applied is false, e.g. S2C_44QPL_20241210_1_L2A).
+// Detect already-shifted scenes once per item so we never double-subtract -0.1.
+function resolveItemOffsetZeroed(item, sclE, redE, nirE, grid, sameCrs, targetUtm, itemUtm, res) {
+  if (item.properties?.["earthsearch:boa_offset_applied"] === true) {
+    return true;
+  }
+  if (!(redE.offset < 0)) {
+    return false;
+  }
+  const stepY = Math.max(1, Math.floor(grid.height / 40));
+  const stepX = Math.max(1, Math.floor(grid.width / 40));
+  const redSamples = [];
+  for (let gy = 0; gy < grid.height; gy += stepY) {
+    const utmY = grid.maxY - (gy + 0.5) * res;
+    for (let gx = 0; gx < grid.width; gx += stepX) {
+      const utmX = grid.minX + (gx + 0.5) * res;
+      let sx = utmX;
+      let sy = utmY;
+      if (!sameCrs) {
+        const [lat, lon] = GeoUtils.utmToLatLon(utmX, utmY, targetUtm.zone, targetUtm.isNorth);
+        [sx, sy] = GeoUtils.latLonToUtm(lat, lon, itemUtm.zone, itemUtm.isNorth);
+      }
+      const sclVal = sampleNearest(
+        sclE.data, sclE.win,
+        (sx - sclE.info.bbox[0]) / sclE.info.resX,
+        (sclE.info.bbox[3] - sy) / sclE.info.resY
+      );
+      if (sclVal < 0 || sclVal > 255 || BAD_SCL[sclVal]) continue;
+      const b04 = sampleBilinearNoZeroBleed(
+        redE.data, redE.win,
+        (sx - redE.info.bbox[0]) / redE.info.resX,
+        (redE.info.bbox[3] - sy) / redE.info.resY
+      );
+      const b08 = sampleBilinearNoZeroBleed(
+        nirE.data, nirE.win,
+        (sx - nirE.info.bbox[0]) / nirE.info.resX,
+        (nirE.info.bbox[3] - sy) / nirE.info.resY
+      );
+      if (!(b04 > 0 && b08 > 0)) continue;
+      redSamples.push(b04);
+    }
+  }
+  if (redSamples.length < 20) return false;
+  redSamples.sort((a, b) => a - b);
+  const redP5 = percentileFromSorted(redSamples, redSamples.length, 0.05);
+  // Genuine un-shifted PB04+ scenes carry a +1000 DN offset, so valid p5 stays >= ~1000.
+  return redP5 < 950;
+}
+
+function getItemEpsg(item) {
+  const epsg = item?.properties?.["proj:epsg"];
+  if (typeof epsg === "number") return `EPSG:${epsg}`;
+  if (typeof epsg === "string") return epsg.startsWith("EPSG:") ? epsg : `EPSG:${epsg}`;
+  return null;
+}
+
+async function searchStacItems(bbox, year, m1, m2, maxCloud) {
+  const lastDay = GeoUtils.lastDayOfMonth(year, m2);
+  const startDt = `${year}-${String(m1).padStart(2, "0")}-01T00:00:00Z`;
+  const endDt = `${year}-${String(m2).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}T23:59:59Z`;
+
+  const baseBody = {
+    collections: ["sentinel-2-l2a"],
+    bbox,
+    datetime: `${startDt}/${endDt}`,
+    query: {
+      "eo:cloud_cover": { lt: maxCloud },
+    },
+    limit: 100,
+  };
+
+  let allFeatures = [];
+  let url = STAC_SEARCH_URL;
+  let body = baseBody;
+
+  for (let page = 0; page < 3; page++) {
+    const resp = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!resp.ok) {
+      throw new Error(`STAC catalog returned HTTP ${resp.status} for ${year}.`);
+    }
+    const data = await resp.json();
+    const features = Array.isArray(data.features) ? data.features : [];
+    allFeatures = allFeatures.concat(features);
+
+    const nextLink = Array.isArray(data.links)
+      ? data.links.find((l) => l.rel === "next" && l.href)
+      : null;
+    if (!nextLink || features.length < 100) break;
+    if (nextLink.method === "POST" && nextLink.body) {
+      url = nextLink.href;
+      body = nextLink.body;
+    } else {
+      break;
+    }
+  }
+  return allFeatures;
+}
+
+async function openBestOverview(url, targetRes) {
+  const tiff = await GeoTIFF.fromUrl(url, { allowFullFile: false });
+  const count = await tiff.getImageCount();
+  const fullImg = await tiff.getImage(0);
+  const fullBbox = fullImg.getBoundingBox(); // [minX, minY, maxX, maxY]
+  const spanX = fullBbox[2] - fullBbox[0];
+  const spanY = fullBbox[3] - fullBbox[1];
+
+  let bestImg = fullImg;
+  let bestResX = Math.abs(spanX / fullImg.getWidth());
+
+  // Select the coarsest overview whose native resolution is still <= targetRes * 1.05
+  for (let i = 1; i < count; i++) {
+    const img = await tiff.getImage(i);
+    const rx = Math.abs(spanX / img.getWidth());
+    const ry = Math.abs(spanY / img.getHeight());
+    if (rx <= targetRes * 1.05 && ry <= targetRes * 1.05 && rx >= bestResX) {
+      bestImg = img;
+      bestResX = rx;
+    }
+  }
+  const imgW = bestImg.getWidth();
+  const imgH = bestImg.getHeight();
+  const resX = spanX / imgW;
+  const resY = spanY / imgH;
+
+  return {
+    image: bestImg,
+    bbox: fullBbox,
+    width: imgW,
+    height: imgH,
+    resX,
+    resY,
+  };
+}
+
+// Compute the source pixel window covering target grid bbox, returning null if disjoint
+function computeSourceWindow(srcInfo, queryBounds) {
+  const [sMinX, sMinY, sMaxX, sMaxY] = srcInfo.bbox;
+  const [qMinX, qMinY, qMaxX, qMaxY] = queryBounds;
+
+  if (qMaxX <= sMinX || qMinX >= sMaxX || qMaxY <= sMinY || qMinY >= sMaxY) {
+    return null;
+  }
+
+  // Pad by 1 pixel so bilinear interpolation at grid edges has valid neighbors
+  const x0 = Math.max(0, Math.floor((qMinX - sMinX) / srcInfo.resX) - 1);
+  const x1 = Math.min(srcInfo.width, Math.ceil((qMaxX - sMinX) / srcInfo.resX) + 1);
+  const y0 = Math.max(0, Math.floor((sMaxY - qMaxY) / srcInfo.resY) - 1);
+  const y1 = Math.min(srcInfo.height, Math.ceil((sMaxY - qMinY) / srcInfo.resY) + 1);
+
+  if (x1 <= x0 || y1 <= y0) return null;
+  return { x0, y0, x1, y1, winW: x1 - x0, winH: y1 - y0 };
+}
+
+function sampleNearest(data, win, srcX, srcY) {
+  const ix = Math.floor(srcX) - win.x0;
+  const iy = Math.floor(srcY) - win.y0;
+  if (ix < 0 || ix >= win.winW || iy < 0 || iy >= win.winH) return 0;
+  return data[iy * win.winW + ix];
+}
+
+function sampleBilinearNoZeroBleed(data, win, srcX, srcY) {
+  const fx = srcX - 0.5 - win.x0;
+  const fy = srcY - 0.5 - win.y0;
+  const x0 = Math.floor(fx);
+  const y0 = Math.floor(fy);
+  const dx = fx - x0;
+  const dy = fy - y0;
+
+  let sum = 0.0;
+  let wSum = 0.0;
+  for (let oy = 0; oy <= 1; oy++) {
+    const yy = y0 + oy;
+    if (yy < 0 || yy >= win.winH) continue;
+    const wy = oy === 0 ? 1.0 - dy : dy;
+    const rowOff = yy * win.winW;
+    for (let ox = 0; ox <= 1; ox++) {
+      const xx = x0 + ox;
+      if (xx < 0 || xx >= win.winW) continue;
+      const v = data[rowOff + xx];
+      if (v > 0 && Number.isFinite(v)) {
+        const w = wy * (ox === 0 ? 1.0 - dx : dx);
+        sum += v * w;
+        wSum += w;
+      }
+    }
+  }
+  return wSum > 0.0 ? sum / wSum : 0.0;
+}
+
+// Bilinear interpolation for 3-band uint8 TCI visual imagery, ignoring only (0,0,0) swath nodata.
+function sampleRgbBilinear(visR, visG, visB, win, srcX, srcY) {
+  const fx = srcX - 0.5 - win.x0;
+  const fy = srcY - 0.5 - win.y0;
+  const x0 = Math.floor(fx);
+  const y0 = Math.floor(fy);
+  const dx = fx - x0;
+  const dy = fy - y0;
+
+  let sr = 0.0, sg = 0.0, sb = 0.0, wSum = 0.0;
+  for (let oy = 0; oy <= 1; oy++) {
+    const yy = y0 + oy;
+    if (yy < 0 || yy >= win.winH) continue;
+    const wy = oy === 0 ? 1.0 - dy : dy;
+    const rowOff = yy * win.winW;
+    for (let ox = 0; ox <= 1; ox++) {
+      const xx = x0 + ox;
+      if (xx < 0 || xx >= win.winW) continue;
+      const p = rowOff + xx;
+      const r = visR[p];
+      const g = visG[p];
+      const b = visB[p];
+      if ((r | g | b) !== 0) {
+        const w = wy * (ox === 0 ? 1.0 - dx : dx);
+        sr += r * w;
+        sg += g * w;
+        sb += b * w;
+        wSum += w;
+      }
+    }
+  }
+  if (wSum <= 0.0) return null;
+  return [
+    Math.min(255, Math.max(0, Math.round(sr / wSum))),
+    Math.min(255, Math.max(0, Math.round(sg / wSum))),
+    Math.min(255, Math.max(0, Math.round(sb / wSum))),
+  ];
+}
+
+async function readItemOntoGrid(item, grid, targetCrs, res) {
+  const targetUtm = GeoUtils.parseEpsgUtm(targetCrs);
+  const itemCrs = getItemEpsg(item) || targetCrs;
+  const sameCrs = itemCrs === targetCrs;
+  const itemUtm = sameCrs ? targetUtm : GeoUtils.parseEpsgUtm(itemCrs);
+  if (!itemUtm) {
+    throw new Error(`Unsupported item CRS: ${itemCrs}`);
+  }
+
+  // Compute query bounds in item's native CRS
+  let queryBounds;
+  if (sameCrs) {
+    queryBounds = [grid.minX, grid.minY, grid.maxX, grid.maxY];
+  } else {
+    const corners = [
+      [grid.minX, grid.minY],
+      [grid.maxX, grid.minY],
+      [grid.minX, grid.maxY],
+      [grid.maxX, grid.maxY],
+    ];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const [gx, gy] of corners) {
+      const [lat, lon] = GeoUtils.utmToLatLon(gx, gy, targetUtm.zone, targetUtm.isNorth);
+      const [ix, iy] = GeoUtils.latLonToUtm(lat, lon, itemUtm.zone, itemUtm.isNorth);
+      if (ix < minX) minX = ix;
+      if (ix > maxX) maxX = ix;
+      if (iy < minY) minY = iy;
+      if (iy > maxY) maxY = iy;
+    }
+    queryBounds = [minX, minY, maxX, maxY];
+  }
+
+  // Read unmodified 3-band uint8 TCI visual asset for display + green/red/nir/swir22/scl for detection
+  const assetNames = ["visual", ...SPEC_BANDS, "scl"];
+  const bandAssets = assetNames.map((name) => {
+    const asset = item.assets?.[name];
+    if (!asset?.href) {
+      throw new Error(`Missing asset '${name}' in Sentinel-2 item ${item.id}.`);
+    }
+    return { name, asset };
+  });
+
+  // Read all 6 COG windows for this item concurrently via HTTP Range requests
+  const loaded = await Promise.all(
+    bandAssets.map(async ({ name, asset }) => {
+      const info = await openBestOverview(asset.href, res);
+      const win = computeSourceWindow(info, queryBounds);
+      if (!win) return { name, empty: true };
+      if (name === "visual") {
+        const rasters = await info.image.readRasters({
+          window: [win.x0, win.y0, win.x1, win.y1],
+          samples: [0, 1, 2],
+        });
+        return { name, empty: false, info, win, r: rasters[0], g: rasters[1], b: rasters[2] };
+      }
+      const rasters = await info.image.readRasters({
+        window: [win.x0, win.y0, win.x1, win.y1],
+        samples: [0],
+      });
+      const data = rasters[0];
+      const { scale, offset } = name === "scl"
+        ? { scale: 1.0, offset: 0.0 }
+        : getRawScaleOffset(asset, item);
+      return { name, empty: false, info, win, data, scale, offset };
+    })
+  );
+
+  const byName = {};
+  for (const entry of loaded) {
+    if (entry.empty) return null; // Item doesn't overlap AOI
+    byName[entry.name] = entry;
+  }
+
+  const nPx = grid.width * grid.height;
+  const out = {
+    green: new Float32Array(nPx),
+    red: new Float32Array(nPx),
+    nir: new Float32Array(nPx),
+    swir22: new Float32Array(nPx),
+    // Unmodified uint8 TCI display bands + valid flag (0 only on swath nodata, NO SCL masking)
+    visR: new Uint8Array(nPx),
+    visG: new Uint8Array(nPx),
+    visB: new Uint8Array(nPx),
+    visValid: new Uint8Array(nPx),
+  };
+  for (const b of SPEC_BANDS) out[b].fill(NaN);
+
+  const visE = byName.visual;
+  const sclE = byName.scl;
+  const greenE = byName.green;
+  const redE = byName.red;
+  const nirE = byName.nir;
+  const swirE = byName.swir22;
+
+  const offsetAlreadyZeroed = resolveItemOffsetZeroed(
+    item, sclE, redE, nirE, grid, sameCrs, targetUtm, itemUtm, res
+  );
+  const b03Off = offsetAlreadyZeroed ? 0.0 : greenE.offset;
+  const b04Off = offsetAlreadyZeroed ? 0.0 : redE.offset;
+  const b08Off = offsetAlreadyZeroed ? 0.0 : nirE.offset;
+  const b12Off = offsetAlreadyZeroed ? 0.0 : swirE.offset;
+
+  for (let gy = 0; gy < grid.height; gy++) {
+    const utmY = grid.maxY - (gy + 0.5) * res;
+    const rowOff = gy * grid.width;
+
+    for (let gx = 0; gx < grid.width; gx++) {
+      const utmX = grid.minX + (gx + 0.5) * res;
+
+      let sx = utmX;
+      let sy = utmY;
+      if (!sameCrs) {
+        const [lat, lon] = GeoUtils.utmToLatLon(utmX, utmY, targetUtm.zone, targetUtm.isNorth);
+        [sx, sy] = GeoUtils.latLonToUtm(lat, lon, itemUtm.zone, itemUtm.isNorth);
+      }
+
+      const idx = rowOff + gx;
+
+      // 1. Display RGB from unmodified assets.visual (TCI.tif) with NO SCL masking
+      const vX = (sx - visE.info.bbox[0]) / visE.info.resX;
+      const vY = (visE.info.bbox[3] - sy) / visE.info.resY;
+      const rgb = sampleRgbBilinear(visE.r, visE.g, visE.b, visE.win, vX, vY);
+      if (rgb) {
+        out.visR[idx] = rgb[0];
+        out.visG[idx] = rgb[1];
+        out.visB[idx] = rgb[2];
+        out.visValid[idx] = 1;
+      }
+
+      // 2. Spectral indices strictly cloud-masked with SCL (nearest neighbor)
+      const sclX = (sx - sclE.info.bbox[0]) / sclE.info.resX;
+      const sclY = (sclE.info.bbox[3] - sy) / sclE.info.resY;
+      const sclVal = sampleNearest(sclE.data, sclE.win, sclX, sclY);
+      if (sclVal < 0 || sclVal > 255 || BAD_SCL[sclVal]) continue;
+
+      const b04X = (sx - redE.info.bbox[0]) / redE.info.resX;
+      const b04Y = (redE.info.bbox[3] - sy) / redE.info.resY;
+      const b08X = (sx - nirE.info.bbox[0]) / nirE.info.resX;
+      const b08Y = (nirE.info.bbox[3] - sy) / nirE.info.resY;
+
+      // Check raw DN > 0 on B04 and B08 before applying scale/offset (B02 dropped since visual handles RGB)
+      const rawB04 = sampleBilinearNoZeroBleed(redE.data, redE.win, b04X, b04Y);
+      const rawB08 = sampleBilinearNoZeroBleed(nirE.data, nirE.win, b08X, b08Y);
+      if (!(rawB04 > 0 && rawB08 > 0)) continue;
+
+      const b03X = (sx - greenE.info.bbox[0]) / greenE.info.resX;
+      const b03Y = (greenE.info.bbox[3] - sy) / greenE.info.resY;
+      const b12X = (sx - swirE.info.bbox[0]) / swirE.info.resX;
+      const b12Y = (swirE.info.bbox[3] - sy) / swirE.info.resY;
+      const rawB03 = sampleBilinearNoZeroBleed(greenE.data, greenE.win, b03X, b03Y);
+      const rawB12 = sampleBilinearNoZeroBleed(swirE.data, swirE.win, b12X, b12Y);
+
+      out.green[idx] = rawB03 > 0 ? rawB03 * greenE.scale + b03Off : NaN;
+      out.red[idx] = rawB04 * redE.scale + b04Off;
+      out.nir[idx] = rawB08 * nirE.scale + b08Off;
+      out.swir22[idx] = rawB12 > 0 ? rawB12 * swirE.scale + b12Off : NaN;
+    }
+  }
+
+  return out;
+}
+
+function medianOfSorted(arr, count) {
+  if (count === 0) return NaN;
+  if (count === 1) return arr[0];
+  if (count === 2) return (arr[0] + arr[1]) * 0.5;
+  // Simple insertion sort — count is tiny (usually <= 8 solar days)
+  for (let i = 1; i < count; i++) {
+    const v = arr[i];
+    let j = i - 1;
+    while (j >= 0 && arr[j] > v) {
+      arr[j + 1] = arr[j];
+      j--;
+    }
+    arr[j + 1] = v;
+  }
+  const mid = count >> 1;
+  return count % 2 === 1 ? arr[mid] : (arr[mid - 1] + arr[mid]) * 0.5;
+}
+
+async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res) {
+  const key = getCacheKey(bbox, year, m1, m2, maxCloud, res);
+  const cached = cacheGet(key);
+  if (cached) {
+    postProgress(requestId, `Using cached Sentinel-2 L2A composite for ${year}...`);
+    return cached;
+  }
+
+  postProgress(requestId, `Searching AWS Earth Search STAC for ${year} Sentinel-2 L2A scenes...`);
+  const allItems = await searchStacItems(bbox, year, m1, m2, maxCloud);
+  if (allItems.length === 0) {
+    throw new Error(
+      `No Sentinel-2 scenes with <${maxCloud}% cloud cover found for ${year} ` +
+      `(months ${String(m1).padStart(2, "0")} to ${String(m2).padStart(2, "0")}). ` +
+      `Try increasing Max Cloud (%) or widening the month range.`
+    );
+  }
+
+  // Group by MGRS tile and pick clearest scenes (mirrors analysis.py:206-214)
+  const byTile = new Map();
+  for (const item of allItems) {
+    const tk = tileKeyForItem(item);
+    if (!byTile.has(tk)) byTile.set(tk, []);
+    byTile.get(tk).push(item);
+  }
+  const maxScenes = res <= 10 ? 2 : 3;
+  const selected = [];
+  for (const tileItems of byTile.values()) {
+    tileItems.sort(
+      (a, b) => (a.properties?.["eo:cloud_cover"] ?? 100) - (b.properties?.["eo:cloud_cover"] ?? 100)
+    );
+    selected.push(...tileItems.slice(0, maxScenes));
+  }
+
+  // Group selected items by solar day so adjacent tiles on the same pass mosaic cleanly
+  const byDay = new Map();
+  for (const item of selected) {
+    const day = String(item.properties?.datetime || "").slice(0, 10) || item.id;
+    if (!byDay.has(day)) byDay.set(day, []);
+    byDay.get(day).push(item);
+  }
+
+  const crs = GeoUtils.utmCrs(bbox);
+  const utmBounds = GeoUtils.utmBoundsFromWgs84(bbox, crs);
+  const grid = GeoUtils.snapBoundsToGrid(utmBounds, res);
+  const nPx = grid.width * grid.height;
+
+  const dayMosaics = [];
+  let loadedCount = 0;
+  for (const [day, items] of byDay.entries()) {
+    let mosaic = null;
+    for (const item of items) {
+      loadedCount += 1;
+      postProgress(
+        requestId,
+        `Reading ${year} scene ${loadedCount}/${selected.length} (${item.id}, ${res} m)...`
+      );
+      const sampled = await readItemOntoGrid(item, grid, crs, res);
+      if (!sampled) continue;
+      if (!mosaic) {
+        mosaic = sampled;
+      } else {
+        // Fill missing pixels from adjacent same-day tile (separately for display TCI and spectral bands)
+        for (let i = 0; i < nPx; i++) {
+          if (!mosaic.visValid[i] && sampled.visValid[i]) {
+            mosaic.visR[i] = sampled.visR[i];
+            mosaic.visG[i] = sampled.visG[i];
+            mosaic.visB[i] = sampled.visB[i];
+            mosaic.visValid[i] = 1;
+          }
+          if (Number.isNaN(mosaic.nir[i]) && !Number.isNaN(sampled.nir[i])) {
+            for (const b of SPEC_BANDS) mosaic[b][i] = sampled[b][i];
+          }
+        }
+      }
+    }
+    if (mosaic) dayMosaics.push(mosaic);
+  }
+
+  if (dayMosaics.length === 0) {
+    throw new Error(`No overlapping Sentinel-2 COG data could be read for ${year}.`);
+  }
+
+  postProgress(requestId, `Computing cloud-masked spectral indices and TCI median for ${year}...`);
+  const ndvi = new Float32Array(nPx);
+  const nbr = new Float32Array(nPx);
+  const ndwi = new Float32Array(nPx);
+  const validMask = new Uint8Array(nPx);
+  // Raw unmodified Sentinel-2 TCI (0-255) pixel-wise median — no stretch, no gamma, no SCL mask
+  const rgbU8 = new Uint8Array(nPx * 3);
+
+  const dCount = dayMosaics.length;
+  const tmp = new Float32Array(dCount);
+  const vTmp = new Uint8Array(dCount);
+
+  for (let i = 0; i < nPx; i++) {
+    let g, r, nir, sw2, vr, vg, vb;
+    if (dCount === 1) {
+      const m = dayMosaics[0];
+      g = m.green[i];
+      r = m.red[i];
+      nir = m.nir[i];
+      sw2 = m.swir22[i];
+      vr = m.visR[i];
+      vg = m.visG[i];
+      vb = m.visB[i];
+    } else {
+      let c;
+      c = 0; for (let d = 0; d < dCount; d++) { const v = dayMosaics[d].green[i]; if (!Number.isNaN(v)) tmp[c++] = v; } g = medianOfSorted(tmp, c);
+      c = 0; for (let d = 0; d < dCount; d++) { const v = dayMosaics[d].red[i]; if (!Number.isNaN(v)) tmp[c++] = v; } r = medianOfSorted(tmp, c);
+      c = 0; for (let d = 0; d < dCount; d++) { const v = dayMosaics[d].nir[i]; if (!Number.isNaN(v)) tmp[c++] = v; } nir = medianOfSorted(tmp, c);
+      c = 0; for (let d = 0; d < dCount; d++) { const v = dayMosaics[d].swir22[i]; if (!Number.isNaN(v)) tmp[c++] = v; } sw2 = medianOfSorted(tmp, c);
+
+      let vc;
+      vc = 0; for (let d = 0; d < dCount; d++) { if (dayMosaics[d].visValid[i]) vTmp[vc++] = dayMosaics[d].visR[i]; }
+      vr = vc === 0 ? 0 : Math.round(medianOfSorted(vTmp, vc));
+      vc = 0; for (let d = 0; d < dCount; d++) { if (dayMosaics[d].visValid[i]) vTmp[vc++] = dayMosaics[d].visG[i]; }
+      vg = vc === 0 ? 0 : Math.round(medianOfSorted(vTmp, vc));
+      vc = 0; for (let d = 0; d < dCount; d++) { if (dayMosaics[d].visValid[i]) vTmp[vc++] = dayMosaics[d].visB[i]; }
+      vb = vc === 0 ? 0 : Math.round(medianOfSorted(vTmp, vc));
+    }
+
+    const valid = !Number.isNaN(nir) && !Number.isNaN(r);
+    validMask[i] = valid ? 1 : 0;
+
+    const vNdvi = (nir - r) / (nir + r + 1e-6);
+    const vNbr = (nir - sw2) / (nir + sw2 + 1e-6);
+    const vNdwi = (g - nir) / (g + nir + 1e-6);
+    ndvi[i] = Number.isFinite(vNdvi) ? vNdvi : 0.0;
+    nbr[i] = Number.isFinite(vNbr) ? vNbr : 0.0;
+    ndwi[i] = Number.isFinite(vNdwi) ? vNdwi : 0.0;
+
+    const o = i * 3;
+    rgbU8[o] = vr;
+    rgbU8[o + 1] = vg;
+    rgbU8[o + 2] = vb;
+  }
+
+  const comp = {
+    rgbU8,
+    ndvi,
+    nbr,
+    ndwi,
+    validMask,
+    sceneCount: selected.length,
+    width: grid.width,
+    height: grid.height,
+    crs,
+    transform: grid.transform,
+  };
+  cacheSet(key, comp);
+  return comp;
+}
+
+// 3x3 binary opening matching scipy.ndimage.binary_opening(..., np.ones((3,3))) (border=0)
+function binaryOpening3x3(src, width, height) {
+  const n = width * height;
+  const eroded = new Uint8Array(n);
+  for (let y = 1; y < height - 1; y++) {
+    const r0 = (y - 1) * width;
+    const r1 = y * width;
+    const r2 = (y + 1) * width;
+    for (let x = 1; x < width - 1; x++) {
+      if (
+        src[r0 + x - 1] && src[r0 + x] && src[r0 + x + 1] &&
+        src[r1 + x - 1] && src[r1 + x] && src[r1 + x + 1] &&
+        src[r2 + x - 1] && src[r2 + x] && src[r2 + x + 1]
+      ) {
+        eroded[r1 + x] = 1;
+      }
+    }
+  }
+  const out = new Uint8Array(n);
+  for (let y = 0; y < height; y++) {
+    const yStart = Math.max(0, y - 1);
+    const yEnd = Math.min(height - 1, y + 1);
+    for (let x = 0; x < width; x++) {
+      const xStart = Math.max(0, x - 1);
+      const xEnd = Math.min(width - 1, x + 1);
+      let hit = 0;
+      for (let yy = yStart; yy <= yEnd && !hit; yy++) {
+        const ro = yy * width;
+        for (let xx = xStart; xx <= xEnd; xx++) {
+          if (eroded[ro + xx]) {
+            hit = 1;
+            break;
+          }
+        }
+      }
+      out[y * width + x] = hit;
+    }
+  }
+  return out;
+}
+
+// 2x2 binary closing matching scipy.ndimage.binary_closing(..., np.ones((2,2)), origin=(0,0), border_value=0)
+// For kernel size 2 and origin=0, center is at index 1:
+// - Dilation (border=0): checks (y, x), (y, x+1), (y+1, x), (y+1, x+1)
+// - Erosion  (border=0): checks (y, x), (y, x-1), (y-1, x), (y-1, x-1)
+function binaryClosing2x2(src, width, height) {
+  const n = width * height;
+  const dilated = new Uint8Array(n);
+  for (let y = 0; y < height; y++) {
+    const ro = y * width;
+    const hasNextY = y + 1 < height;
+    const roNext = ro + width;
+    for (let x = 0; x < width; x++) {
+      const hasNextX = x + 1 < width;
+      if (
+        src[ro + x] ||
+        (hasNextX && src[ro + x + 1]) ||
+        (hasNextY && src[roNext + x]) ||
+        (hasNextY && hasNextX && src[roNext + x + 1])
+      ) {
+        dilated[ro + x] = 1;
+      }
+    }
+  }
+  const out = new Uint8Array(n);
+  for (let y = 1; y < height; y++) {
+    const ro = y * width;
+    const roPrev = ro - width;
+    for (let x = 1; x < width; x++) {
+      if (
+        dilated[roPrev + x - 1] &&
+        dilated[roPrev + x] &&
+        dilated[ro + x - 1] &&
+        dilated[ro + x]
+      ) {
+        out[ro + x] = 1;
+      }
+    }
+  }
+  return out;
+}
+
+function detectLoss(base, target, minDrop, forestThresh) {
+  const width = Math.min(base.width, target.width);
+  const height = Math.min(base.height, target.height);
+  const n = width * height;
+  const rawLoss = new Uint8Array(n);
+  const baselineCanopy = new Uint8Array(n);
+  const nbrDropThresh = minDrop * 0.65;
+
+  let forestCount = 0;
+  for (let y = 0; y < height; y++) {
+    const bOff = y * base.width;
+    const tOff = y * target.width;
+    const oOff = y * width;
+    for (let x = 0; x < width; x++) {
+      const bi = bOff + x;
+      const ti = tOff + x;
+      const oi = oOff + x;
+      const bothValid =
+        base.validMask[bi] &&
+        target.validMask[ti] &&
+        base.ndwi[bi] < 0.05 &&
+        target.ndwi[ti] < 0.08;
+      if (!bothValid) continue;
+
+      const ndviB = base.ndvi[bi];
+      const nbrB = base.nbr[bi];
+      if (ndviB > forestThresh && nbrB > 0.18) {
+        baselineCanopy[oi] = 1;
+        forestCount += 1;
+        const ndviA = target.ndvi[ti];
+        const nbrA = target.nbr[ti];
+        if (
+          ndviB - ndviA > minDrop &&
+          nbrB - nbrA > nbrDropThresh &&
+          ndviA < 0.40 &&
+          nbrA < 0.18
+        ) {
+          rawLoss[oi] = 1;
+        }
+      }
+    }
+  }
+
+  const opened = binaryOpening3x3(rawLoss, width, height);
+  const loss = binaryClosing2x2(opened, width, height);
+  let lossCount = 0;
+  for (let i = 0; i < n; i++) lossCount += loss[i];
+
+  return { loss, baselineCanopy, width, height, forestCount, lossCount };
+}
+
+// 4-connected component labeling matching scipy.ndimage.label(final_loss) default structure
+function labelConnectedPatches(mask, width, height, haPx) {
+  const n = width * height;
+  const visited = new Uint8Array(n);
+  const stack = [];
+  let numPatches = 0;
+  let majorClearings = 0;
+
+  for (let i = 0; i < n; i++) {
+    if (!mask[i] || visited[i]) continue;
+    numPatches += 1;
+    let size = 0;
+    visited[i] = 1;
+    stack.push(i);
+    while (stack.length > 0) {
+      const idx = stack.pop();
+      size += 1;
+      const x = idx % width;
+      const y = (idx - x) / width;
+      if (x > 0 && mask[idx - 1] && !visited[idx - 1]) { visited[idx - 1] = 1; stack.push(idx - 1); }
+      if (x + 1 < width && mask[idx + 1] && !visited[idx + 1]) { visited[idx + 1] = 1; stack.push(idx + 1); }
+      if (y > 0 && mask[idx - width] && !visited[idx - width]) { visited[idx - width] = 1; stack.push(idx - width); }
+      if (y + 1 < height && mask[idx + width] && !visited[idx + width]) { visited[idx + width] = 1; stack.push(idx + width); }
+    }
+    if (size * haPx >= 5.0) majorClearings += 1;
+  }
+
+  return { numPatches, majorClearings };
+}
+
+// Copy unmodified Sentinel-2 TCI uint8 RGB directly to canvas RGBA (no gamma, no stretch).
+function rgbU8ToRgba(rgbU8, srcW, width, height) {
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    const sRow = y * srcW * 3;
+    const dRow = y * width * 4;
+    for (let x = 0; x < width; x++) {
+      const s = sRow + x * 3;
+      const d = dRow + x * 4;
+      rgba[d] = rgbU8[s];
+      rgba[d + 1] = rgbU8[s + 1];
+      rgba[d + 2] = rgbU8[s + 2];
+      rgba[d + 3] = 255;
+    }
+  }
+  return rgba;
+}
+
+// Blend loss pixels matching exports.py:21 -> 0.30 * tci + 0.70 * [0.92, 0.15, 0.10]
+function makeOverlayRgba(rgbU8, srcW, loss, width, height) {
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  const redC = 0.70 * 0.92 * 255;
+  const greenC = 0.70 * 0.15 * 255;
+  const blueC = 0.70 * 0.10 * 255;
+  for (let y = 0; y < height; y++) {
+    const sRow = y * srcW * 3;
+    const mRow = y * width;
+    const dRow = y * width * 4;
+    for (let x = 0; x < width; x++) {
+      const s = sRow + x * 3;
+      const d = dRow + x * 4;
+      if (loss[mRow + x]) {
+        rgba[d] = Math.min(255, Math.round(0.30 * rgbU8[s] + redC));
+        rgba[d + 1] = Math.min(255, Math.round(0.30 * rgbU8[s + 1] + greenC));
+        rgba[d + 2] = Math.min(255, Math.round(0.30 * rgbU8[s + 2] + blueC));
+      } else {
+        rgba[d] = rgbU8[s];
+        rgba[d + 1] = rgbU8[s + 1];
+        rgba[d + 2] = rgbU8[s + 2];
+      }
+      rgba[d + 3] = 255;
+    }
+  }
+  return rgba;
+}
+
+function roundTo(val, digits) {
+  const f = Math.pow(10, digits);
+  return Math.round(val * f) / f;
+}
+
+async function runAnalysis(req) {
+  const { requestId } = req;
+  const bbox = req.bbox.map(Number);
+  const validationErrors = GeoUtils.validateRunParams(
+    bbox, req.y1, req.y2, req.m1, req.m2, req.res, req.timeline
+  );
+  if (validationErrors.length > 0) {
+    throw new Error(validationErrors.join(" "));
+  }
+
+  const years = [];
+  if (req.timeline) {
+    for (let yr = req.y1 + 1; yr <= req.y2; yr++) years.push(yr);
+  } else {
+    years.push(req.y2);
+  }
+
+  const baseComp = await buildComposite(requestId, bbox, req.y1, req.m1, req.m2, req.max_cloud, req.res);
+  const haPx = (req.res * req.res) / 10000.0;
+
+  const tlHa = [];
+  const tlFrames = [];
+  let finalLoss = null;
+  let finalRgbA = null;
+  let finalWidth = baseComp.width;
+  let finalHeight = baseComp.height;
+  let finalForestCount = 0;
+  let finalLossCount = 0;
+  let targetScenes = 0;
+
+  for (const yr of years) {
+    const yrComp = await buildComposite(requestId, bbox, yr, req.m1, req.m2, req.max_cloud, req.res);
+    postProgress(requestId, `Detecting canopy change for ${req.y1} → ${yr}...`);
+    const det = detectLoss(baseComp, yrComp, req.min_drop, req.forest_thresh);
+    const frameRgba = makeOverlayRgba(yrComp.rgbU8, yrComp.width, det.loss, det.width, det.height);
+    const ha = roundTo(det.lossCount * haPx, 2);
+
+    tlHa.push(ha);
+    tlFrames.push(frameRgba);
+
+    if (yr === req.y2) {
+      finalLoss = det.loss;
+      finalWidth = det.width;
+      finalHeight = det.height;
+      finalForestCount = det.forestCount;
+      finalLossCount = det.lossCount;
+      finalRgbA = rgbU8ToRgba(yrComp.rgbU8, yrComp.width, det.width, det.height);
+      targetScenes = yrComp.sceneCount;
+    }
+  }
+
+  const rgbBRgba = rgbU8ToRgba(baseComp.rgbU8, baseComp.width, finalWidth, finalHeight);
+  const { numPatches, majorClearings } = labelConnectedPatches(finalLoss, finalWidth, finalHeight, haPx);
+
+  const lossHa = tlHa[tlHa.length - 1];
+  const forestHa = finalForestCount * haPx;
+  const pctLoss = roundTo((100.0 * lossHa) / Math.max(forestHa, 1.0), 2);
+  const co2 = lossHa * req.biomass * 0.47 * 3.67;
+
+  const [west, south, east, north] = bbox;
+  const regionLabel =
+    req.region_name && req.region_name !== "Select on Map / Custom AOI"
+      ? req.region_name
+      : `AOI (${west.toFixed(2)}, ${south.toFixed(2)}, ${east.toFixed(2)}, ${north.toFixed(2)})`;
+
+  const facts = {
+    region: regionLabel,
+    compared_years: `${req.y1} vs ${req.y2}`,
+    baseline_canopy_ha: Math.round(forestHa),
+    canopy_loss_detected_ha: roundTo(lossHa, 1),
+    percent_canopy_loss_detected: pctLoss,
+    disturbance_patches_count: numPatches,
+    major_patches_over_5ha: majorClearings,
+    potential_co2_equiv_tonnes: Math.round(co2),
+  };
+
+  const summary =
+    `Multi-spectral comparison between ${req.y1} and ${req.y2} detected ` +
+    `${lossHa.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ha ` +
+    `(${pctLoss}%) of spectral canopy loss across ${numPatches} disturbance patches ` +
+    `(${majorClearings} patches >= 5 ha). If caused by permanent biomass removal rather than ` +
+    `seasonal phenology or fire recovery, this corresponds to approximately ` +
+    `${Math.round(co2).toLocaleString("en-US")} tCO2.`;
+
+  const warnings = [];
+  if (req.check_acc) {
+    warnings.push("Hansen GFC validation is deferred to Phase 2 (Cloudflare Worker proxy).");
+  }
+
+  const overlayRgba = tlFrames[tlFrames.length - 1];
+  const transfer = [
+    rgbBRgba.buffer,
+    finalRgbA.buffer,
+    finalLoss.buffer,
+    ...tlFrames.map((f) => f.buffer),
+  ];
+
+  self.postMessage(
+    {
+      type: "done",
+      requestId,
+      result: {
+        facts,
+        summary,
+        ai_briefing: null,
+        warnings,
+        years: [req.y1, req.y2],
+        scenes: [baseComp.sceneCount, targetScenes],
+        width: finalWidth,
+        height: finalHeight,
+        crs: baseComp.crs,
+        transform: baseComp.transform,
+        haPx,
+        overlayRgba,
+        rgbBRgba,
+        rgbARgba: finalRgbA,
+        lossMask: finalLoss,
+        tl: {
+          years,
+          ha: tlHa,
+          framesRgba: tlFrames,
+        },
+        acc: null,
+      },
+    },
+    transfer
+  );
+}
+
+self.onmessage = async (ev) => {
+  const msg = ev.data;
+  if (!msg || msg.type !== "analyze") return;
+  try {
+    await runAnalysis(msg);
+  } catch (err) {
+    self.postMessage({
+      type: "error",
+      requestId: msg.requestId,
+      error: err?.message || "Satellite analysis failed. Please retry or choose a smaller area.",
+    });
+  }
+};

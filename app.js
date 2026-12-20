@@ -1,36 +1,39 @@
 const MONTH_NAMES = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
-let appConfig = null;
+const APP_CONFIG = {
+  app_name: "Deforestation Scanner",
+  contact_email: "konoha.labs0@gmail.com",
+  current_year: new Date().getFullYear(),
+  regions: {
+    "Hasdeo Arand PEKB Mine, India": [82.775, 22.795, 82.845, 22.854],
+    "Rondônia: Amazon Arc, Brazil": [-62.06, -10.06, -61.94, -9.94],
+    "East Kalimantan: Borneo, Indonesia": [117.08, 0.42, 117.20, 0.54],
+    "Chandrapur: Tadoba Buffer, India": [79.32, 19.82, 79.44, 19.94],
+    "Select on Map / Custom AOI": null,
+  },
+  max_area_by_res: GeoUtils.MAX_AREA_BY_RES,
+  max_timeline_area_10m: GeoUtils.MAX_TIMELINE_AREA_10M,
+  hero_before_url: "https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-000.png",
+  hero_after_url: "https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-001.png",
+};
+
+const appConfig = APP_CONFIG;
 let currentBbox = [82.775, 22.795, 82.845, 22.854];
 let map = null;
 let aoiRect = null;
 let drawnItems = null;
 let lastResult = null;
 let tlChart = null;
+let analysisWorker = null;
+let activeRequestId = 0;
 
 const el = (id) => document.getElementById(id);
 
-function calcAreaKm2(bbox) {
-  const [w, s, e, n] = bbox;
-  if (e <= w || n <= s) return 0;
-  const latRad = ((s + n) / 2) * (Math.PI / 180);
-  const wKm = (e - w) * 111.32 * Math.cos(latRad);
-  const hKm = (n - s) * 110.57;
-  return Math.max(0, wKm * hKm);
-}
-
-function utmCrs(bbox) {
-  const lon = (bbox[0] + bbox[2]) / 2;
-  const lat = (bbox[1] + bbox[3]) / 2;
-  const zone = Math.max(1, Math.min(60, Math.floor((lon + 180) / 6) + 1));
-  return `EPSG:${(lat >= 0 ? 32600 : 32700) + zone}`;
-}
-
 function updateTelemetryStrip() {
   const res = parseInt(el("res").value, 10);
-  const maxKm2 = (appConfig?.max_area_by_res?.[res]) || 500;
-  const area = calcAreaKm2(currentBbox);
-  const crs = utmCrs(currentBbox);
+  const maxKm2 = appConfig.max_area_by_res[res] || 500;
+  const area = GeoUtils.calcAreaKm2(currentBbox);
+  const crs = GeoUtils.utmCrs(currentBbox);
   const [w, s, e, n] = currentBbox;
   el("telemetry-text").innerHTML =
     `<b>Area bounds</b> [${w.toFixed(4)}E, ${s.toFixed(4)}N, ${e.toFixed(4)}E, ${n.toFixed(4)}N] &nbsp;|&nbsp; ` +
@@ -136,6 +139,62 @@ function toggleMapVisibility() {
   }
 }
 
+async function fetchJsonWithTimeout(url, timeoutMs = 8000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, { signal: controller.signal });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    return await resp.json();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function geocodeClient(query) {
+  const parsed = GeoUtils.parseCoordsOrUrl(query);
+  if (parsed) {
+    return {
+      lat: parsed.lat,
+      lon: parsed.lon,
+      display_name: `${parsed.lat.toFixed(4)}, ${parsed.lon.toFixed(4)}`,
+    };
+  }
+
+  // 1. Photon (Komoot OSM geocoder, CORS-enabled)
+  try {
+    const pUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(query)}&limit=1`;
+    const pData = await fetchJsonWithTimeout(pUrl, 8000);
+    const feat = pData?.features?.[0];
+    if (feat?.geometry?.coordinates?.length >= 2) {
+      const [lon, lat] = feat.geometry.coordinates;
+      const props = feat.properties || {};
+      const parts = [props.name, props.state, props.country].filter(Boolean);
+      return {
+        lat: Number(lat),
+        lon: Number(lon),
+        display_name: parts.length ? parts.join(", ") : query,
+      };
+    }
+  } catch (err) {
+    console.warn("Photon geocoding failed, trying Open-Meteo fallback:", err);
+  }
+
+  // 2. Open-Meteo Geocoding fallback (CORS-enabled)
+  const mUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=1&format=json`;
+  const mData = await fetchJsonWithTimeout(mUrl, 8000);
+  const r0 = mData?.results?.[0];
+  if (r0) {
+    const parts = [r0.name, r0.admin1, r0.country].filter(Boolean);
+    return {
+      lat: Number(r0.latitude),
+      lon: Number(r0.longitude),
+      display_name: parts.length ? parts.join(", ") : query,
+    };
+  }
+  return null;
+}
+
 async function handleSearch() {
   const q = el("place-search").value.trim();
   if (!q) {
@@ -144,10 +203,9 @@ async function handleSearch() {
   }
   el("place-search-msg").textContent = "Searching...";
   try {
-    const resp = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`);
-    const data = await resp.json();
-    if (!resp.ok) {
-      el("place-search-msg").textContent = data.detail || "Location not found.";
+    const data = await geocodeClient(q);
+    if (!data) {
+      el("place-search-msg").textContent = `No matching location found for '${q}'.`;
       return;
     }
     currentBbox = [
@@ -161,7 +219,7 @@ async function handleSearch() {
     syncInputsFromBbox();
     el("place-search-msg").textContent = `Centered a custom area on ${data.display_name}.`;
   } catch {
-    el("place-search-msg").textContent = "Location lookup failed. Please retry.";
+    el("place-search-msg").textContent = "Location lookup failed. Please retry or enter coordinates.";
   }
 }
 
@@ -172,12 +230,19 @@ function showStatus(msg, isError = false) {
   if (isError) box.classList.add("error");
 }
 
+function drawRgbaToCanvas(canvas, width, height, rgba) {
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  ctx.putImageData(new ImageData(rgba, width, height), 0, 0);
+}
+
 function renderResults(r) {
   lastResult = r;
   el("empty-state").classList.add("hidden");
   el("results-section").classList.remove("hidden");
 
-  // Reset to Canopy Loss Overlay tab on every new scan so hidden tabs don't stay active
+  // Reset to Canopy Loss Overlay tab on every new scan
   document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
   document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
   document.querySelector('.tab-btn[data-tab="overlay"]').classList.add("active");
@@ -200,30 +265,27 @@ function renderResults(r) {
   el("m-co2").textContent = f.potential_co2_equiv_tonnes.toLocaleString();
 
   el("summary-text").textContent = r.summary;
-  if (r.ai_briefing) {
-    el("ai-briefing-text").textContent = `Server Briefing: ${r.ai_briefing}`;
-    el("ai-briefing-text").classList.remove("hidden");
-  } else {
-    el("ai-briefing-text").classList.add("hidden");
-  }
+  el("ai-briefing-text").classList.add("hidden");
 
   const [yBefore, yAfter] = r.years;
-  el("overlay-img").src = `data:image/jpeg;base64,${r.overlay_b64}`;
-  el("overlay-caption").textContent = `Red overlay indicates spectral canopy loss detected between ${yBefore} and ${yAfter}.`;
+  drawRgbaToCanvas(el("overlay-img"), r.width, r.height, r.overlayRgba);
+  el("overlay-caption").textContent =
+    `Red overlay indicates spectral canopy loss detected between ${yBefore} and ${yAfter} (${r.width}×${r.height} px, ${r.crs}).`;
 
-  // Split comparison
-  el("swipe-after").src = `data:image/jpeg;base64,${r.rgb_a_b64}`;
-  el("swipe-before").src = `data:image/jpeg;base64,${r.rgb_b_b64}`;
+  // Split comparison canvases
+  drawRgbaToCanvas(el("swipe-after"), r.width, r.height, r.rgbARgba);
+  drawRgbaToCanvas(el("swipe-before"), r.width, r.height, r.rgbBRgba);
   el("swipe-label-b").textContent = `${yBefore} (${r.scenes[0]} SCENES)`;
   el("swipe-label-a").textContent = `${yAfter} (${r.scenes[1]} SCENES)`;
-  el("side-before").src = `data:image/jpeg;base64,${r.rgb_b_b64}`;
-  el("side-after").src = `data:image/jpeg;base64,${r.rgb_a_b64}`;
+  drawRgbaToCanvas(el("side-before"), r.width, r.height, r.rgbBRgba);
+  drawRgbaToCanvas(el("side-after"), r.width, r.height, r.rgbARgba);
   el("side-before-cap").textContent = `Baseline Composite: ${yBefore}`;
   el("side-after-cap").textContent = `Target Composite: ${yAfter}`;
 
   // Timeline
-  const hasTl = r.tl && r.tl.frames_b64.length > 1;
+  const hasTl = r.tl && r.tl.framesRgba.length > 1;
   el("tab-btn-timeline").classList.toggle("hidden", !hasTl);
+  el("dl-gif-btn").classList.add("hidden"); // Phase 1: GIF export deferred
   if (hasTl) {
     const slider = el("tl-year-slider");
     slider.min = 0;
@@ -233,8 +295,9 @@ function renderResults(r) {
       const idx = parseInt(slider.value, 10);
       const yr = r.tl.years[idx];
       el("tl-year-val").textContent = yr;
-      el("tl-frame-img").src = `data:image/jpeg;base64,${r.tl.frames_b64[idx]}`;
-      el("tl-frame-cap").textContent = `Cumulative canopy loss detected from ${yBefore} through ${yr}: ${r.tl.ha[idx].toLocaleString()} ha`;
+      drawRgbaToCanvas(el("tl-frame-img"), r.width, r.height, r.tl.framesRgba[idx]);
+      el("tl-frame-cap").textContent =
+        `Cumulative canopy loss detected from ${yBefore} through ${yr}: ${r.tl.ha[idx].toLocaleString()} ha`;
     };
     slider.oninput = updateTlFrame;
     updateTlFrame();
@@ -254,38 +317,67 @@ function renderResults(r) {
         }],
       },
     });
-    el("dl-gif-btn").classList.toggle("hidden", !r.gif_b64);
   }
 
-  // Hansen validation
-  const hasHansen = Boolean(r.acc);
-  el("tab-btn-hansen").classList.toggle("hidden", !hasHansen);
-  if (hasHansen) {
-    const fillScoreGrid = (gridId, prefix, scores) => {
-      el(gridId).innerHTML = [
-        ["PRECISION", scores.precision],
-        ["RECALL", scores.recall],
-        ["F1 SCORE", scores.f1],
-        ["IoU", scores.iou],
-      ].map(([k, v]) => `<div class="metric-card"><div class="metric-label">${prefix} ${k}</div><div class="metric-val">${v}</div></div>`).join("");
-    };
-    fillScoreGrid("hansen-strict-grid", "STRICT", r.acc.strict);
-    fillScoreGrid("hansen-buf-grid", "BUFFERED", r.acc.buffered);
-    if (r.acc_img_b64) {
-      el("hansen-img").src = `data:image/jpeg;base64,${r.acc_img_b64}`;
-    }
-  }
+  // Hansen validation deferred to Phase 2
+  el("tab-btn-hansen").classList.add("hidden");
 }
 
-async function runAnalysis() {
+function setRunningState(running) {
   const btn = el("run-btn");
-  btn.disabled = true;
-  btn.textContent = "Running analysis...";
-  el("engine-status").innerHTML = "<i></i> PROCESSING SATELLITE IMAGERY";
-  showStatus("Querying Microsoft Planetary Computer Sentinel-2 L2A & computing composites... This may take 15-45 seconds.");
+  btn.disabled = running;
+  btn.textContent = running ? "Running analysis..." : "Run analysis";
+  el("engine-status").innerHTML = running
+    ? "<i></i> PROCESSING IN BROWSER WORKER"
+    : "<i></i> ANALYSIS ENGINE READY";
+}
 
+function ensureWorker() {
+  if (analysisWorker) return analysisWorker;
+  analysisWorker = new Worker("./js/worker.js?v=8");
+
+  analysisWorker.onmessage = (ev) => {
+    const msg = ev.data;
+    if (!msg || msg.requestId !== activeRequestId) return;
+
+    if (msg.type === "progress") {
+      showStatus(msg.message);
+      return;
+    }
+    if (msg.type === "done") {
+      el("status-box").classList.add("hidden");
+      renderResults(msg.result);
+      setRunningState(false);
+      el("results-section").scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+    if (msg.type === "error") {
+      showStatus(msg.error || "Analysis failed.", true);
+      setRunningState(false);
+    }
+  };
+
+  analysisWorker.onerror = (err) => {
+    console.error("Worker error:", err);
+    showStatus(
+      `Browser satellite worker failed (${err?.message || "unexpected error"}). Please retry.`,
+      true
+    );
+    setRunningState(false);
+    if (analysisWorker) {
+      analysisWorker.terminate();
+      analysisWorker = null;
+    }
+  };
+
+  return analysisWorker;
+}
+
+function runAnalysis() {
   const payload = {
-    bbox: currentBbox,
+    type: "analyze",
+    requestId: ++activeRequestId,
+    bbox: [...currentBbox],
     region_name: el("region-preset").value,
     y1: parseInt(el("y1").value, 10),
     y2: parseInt(el("y2").value, 10),
@@ -294,76 +386,35 @@ async function runAnalysis() {
     res: parseInt(el("res").value, 10),
     max_cloud: parseInt(el("max-cloud").value, 10),
     timeline: el("timeline").checked,
-    check_acc: el("check-acc").checked,
+    check_acc: false, // Phase 1: Hansen GFC validation deferred to Phase 2
     forest_thresh: parseFloat(el("forest-thresh").value),
     min_drop: parseFloat(el("min-drop").value),
     biomass: parseInt(el("biomass").value, 10),
   };
 
+  const errors = GeoUtils.validateRunParams(
+    payload.bbox,
+    payload.y1,
+    payload.y2,
+    payload.m1,
+    payload.m2,
+    payload.res,
+    payload.timeline
+  );
+  if (errors.length > 0) {
+    showStatus(errors.join(" "), true);
+    return;
+  }
+
+  setRunningState(true);
+  showStatus("Starting client-side Sentinel-2 L2A worker (AWS Earth Search)... This runs entirely in your browser.");
+
   try {
-    const startResp = await fetch("/api/analyze", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const startText = await startResp.text();
-    let startData = {};
-    try { startData = JSON.parse(startText); } catch {}
-    if (!startResp.ok) {
-      showStatus(startData.detail || `Server error (${startResp.status}).`, true);
-      return;
-    }
-
-    const jobId = startData.job_id;
-    let netRetries = 0;
-    while (true) {
-      await new Promise((r) => setTimeout(r, 2000));
-      let pollResp;
-      try {
-        pollResp = await fetch(`/api/jobs/${jobId}`);
-        netRetries = 0;
-      } catch (pollErr) {
-        netRetries += 1;
-        if (netRetries <= 5) {
-          showStatus(`Reconnecting to analysis server (${netRetries}/5)...`);
-          continue;
-        }
-        throw pollErr;
-      }
-      const pollText = await pollResp.text();
-      let pollData = {};
-      try {
-        pollData = JSON.parse(pollText);
-      } catch {
-        showStatus(`Server returned HTTP ${pollResp.status} (likely out of memory on 512 MB tier — try 40 m resolution or a smaller area).`, true);
-        return;
-      }
-
-      if (!pollResp.ok) {
-        showStatus(pollData.detail || `Server error (${pollResp.status}).`, true);
-        return;
-      }
-
-      if (pollData.status === "done") {
-        el("status-box").classList.add("hidden");
-        renderResults(pollData.result);
-        el("results-section").scrollIntoView({ behavior: "smooth" });
-        return;
-      }
-      if (pollData.status === "error") {
-        showStatus(pollData.error || "Analysis failed.", true);
-        return;
-      }
-      if (pollData.progress) {
-        showStatus(pollData.progress);
-      }
-    }
+    const worker = ensureWorker();
+    worker.postMessage(payload);
   } catch (err) {
-    showStatus(`Connection interrupted (${err?.message || "network error"}). Please retry with 40 m resolution or a smaller area.`, true);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = "Run analysis";
-    el("engine-status").innerHTML = "<i></i> ANALYSIS ENGINE READY";
+    showStatus(`Could not start browser worker (${err?.message || "unsupported"}).`, true);
+    setRunningState(false);
   }
 }
 
@@ -374,20 +425,10 @@ function downloadBlob(content, filename, mime) {
   a.href = url;
   a.download = filename;
   a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function b64ToBlob(b64, mime) {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new Blob([bytes], { type: mime });
-}
-
-async function init() {
-  const resp = await fetch("/api/config");
-  appConfig = await resp.json();
-
+function init() {
   el("hero-before").src = appConfig.hero_before_url;
   el("hero-after").src = appConfig.hero_after_url;
   el("y1").max = appConfig.current_year;
@@ -409,10 +450,8 @@ async function init() {
 
   // Months
   MONTH_NAMES.forEach((m, i) => {
-    const o1 = new Option(m, i + 1);
-    const o2 = new Option(m, i + 1);
-    el("m1").add(o1);
-    el("m2").add(o2);
+    el("m1").add(new Option(m, i + 1));
+    el("m2").add(new Option(m, i + 1));
   });
   el("m1").value = "10";
   el("m2").value = "12";
@@ -424,9 +463,8 @@ async function init() {
   el("m1").addEventListener("change", updateMonthLabel);
   el("m2").addEventListener("change", updateMonthLabel);
 
-  el("y2").addEventListener("input", () => {
-    el("hansen-year-note").classList.toggle("hidden", parseInt(el("y2").value, 10) <= 2024);
-  });
+  // Hansen validation disabled in Phase 1
+  el("hansen-year-note").classList.add("hidden");
 
   presetSel.addEventListener("change", () => {
     const b = appConfig.regions[presetSel.value];
@@ -457,9 +495,15 @@ async function init() {
     if (e.key === "Enter") handleSearch();
   });
 
-  el("forest-thresh").addEventListener("input", (e) => el("forest-thresh-val").textContent = parseFloat(e.target.value).toFixed(2));
-  el("min-drop").addEventListener("input", (e) => el("min-drop-val").textContent = parseFloat(e.target.value).toFixed(2));
-  el("biomass").addEventListener("input", (e) => el("biomass-val").textContent = e.target.value);
+  el("forest-thresh").addEventListener("input", (e) => {
+    el("forest-thresh-val").textContent = parseFloat(e.target.value).toFixed(2);
+  });
+  el("min-drop").addEventListener("input", (e) => {
+    el("min-drop-val").textContent = parseFloat(e.target.value).toFixed(2);
+  });
+  el("biomass").addEventListener("input", (e) => {
+    el("biomass-val").textContent = e.target.value;
+  });
 
   el("run-btn").addEventListener("click", runAnalysis);
 
@@ -481,35 +525,42 @@ async function init() {
     el("swipe-handle").style.left = `${v}%`;
   });
 
-  // Downloads
-  el("dl-md").addEventListener("click", async () => {
+  // Client-side Blob downloads
+  el("dl-md").addEventListener("click", () => {
     if (!lastResult) return;
-    const resp = await fetch("/api/export/markdown", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        facts: lastResult.facts,
-        years: lastResult.years,
-        summary: lastResult.summary,
-        ai_briefing: lastResult.ai_briefing,
-        acc: lastResult.acc,
-        story: el("field-notes").value,
-      }),
-    });
-    const data = await resp.json();
-    downloadBlob(data.markdown, "canopy_loss_report.md", "text/markdown");
+    const md = ExportUtils.makeMarkdown(lastResult, el("field-notes").value);
+    downloadBlob(md, "canopy_loss_report.md", "text/markdown;charset=utf-8");
   });
-  el("dl-csv").addEventListener("click", () => lastResult && downloadBlob(lastResult.csv, "canopy_loss_metrics.csv", "text/csv"));
-  el("dl-png").addEventListener("click", () => lastResult && downloadBlob(b64ToBlob(lastResult.overlay_png_b64, "image/png"), "canopy_loss_detected.png"));
-  el("dl-geojson").addEventListener("click", () => lastResult && downloadBlob(lastResult.geojson, "canopy_loss_detected.geojson", "application/geo+json"));
-  el("dl-gif-btn").addEventListener("click", () => lastResult?.gif_b64 && downloadBlob(b64ToBlob(lastResult.gif_b64, "image/gif"), "canopy_progression.gif"));
+  el("dl-csv").addEventListener("click", () => {
+    if (!lastResult) return;
+    const csv = ExportUtils.makeMetricsCsv(lastResult);
+    downloadBlob(csv, "canopy_loss_metrics.csv", "text/csv;charset=utf-8");
+  });
+  el("dl-png").addEventListener("click", () => {
+    if (!lastResult) return;
+    el("overlay-img").toBlob((blob) => {
+      if (blob) downloadBlob(blob, "canopy_loss_detected.png", "image/png");
+    }, "image/png");
+  });
+  el("dl-geojson").addEventListener("click", () => {
+    if (!lastResult) return;
+    const geojson = ExportUtils.maskToGeoJson(
+      lastResult.lossMask,
+      lastResult.width,
+      lastResult.height,
+      lastResult.transform,
+      lastResult.crs,
+      lastResult.haPx
+    );
+    downloadBlob(geojson, "canopy_loss_detected.geojson", "application/geo+json");
+  });
 
   // Modals
   el("open-privacy").addEventListener("click", (e) => {
     e.preventDefault();
     el("modal-body").innerHTML = `
       <h3>Privacy Policy &amp; Data Notice</h3>
-      <p><b>1. What data this tool processes:</b> Coordinates and dates you select are sent to Microsoft Planetary Computer and Google Cloud Public Datasets to fetch satellite imagery. Place searches are sent to OpenStreetMap Nominatim. We do not collect personal accounts, passwords, or tracking cookies.</p>
+      <p><b>1. Client-side processing:</b> All satellite processing runs directly inside your browser using a Web Worker. Coordinates and dates you select are sent directly to AWS Earth Search (Element 84) to fetch Sentinel-2 L2A Cloud Optimized GeoTIFF windows. Place searches are sent to Photon (Komoot) with Open-Meteo Geocoding as fallback. No personal data is sent to a custom backend server.</p>
       <p><b>2. Please read before using the results:</b> Spectral canopy loss does not prove permanent deforestation. Verify results with field visits or high-resolution imagery.</p>
       <p><b>3. Area limits:</b> 10 m up to 150 km&sup2;, 20 m up to 500 km&sup2;, 40 m up to 900 km&sup2;.</p>
     `;
