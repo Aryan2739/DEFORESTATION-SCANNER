@@ -9,7 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="stylesheet" href="styles.css?v=8" />
 </head>
 <body>
   <!-- HERO -->
@@ -136,11 +136,17 @@
             <label class="check-label"><input type="checkbox" id="timeline" /> Annual timeline</label>
             <label class="check-label"><input type="checkbox" id="check-acc" checked /> Verify vs. Hansen</label>
           </div>
-          <p class="field-caption">Default: 20 m/px (recommended). Max detail: 10 m/px.</p>
+          <p class="field-caption" id="res-caption">Default: 20 m/px (recommended). Max detail: 10 m/px.</p>
           <button type="button" id="run-btn" class="btn-primary">Run analysis</button>
         </div>
       </div>
     </section>
+
+    <!-- ADAPTIVE DEVICE MODE NOTICE (CONSTRAINED DEVICES ONLY) -->
+    <div id="device-mode-banner" class="device-mode-banner hidden" role="status" aria-live="polite">
+      <span id="device-mode-text"></span>
+      <a href="#" id="unlock-limits-link" class="device-mode-unlock">Unlock full limits</a>
+    </div>
 
     <!-- ADVANCED THRESHOLDS -->
     <details class="expander">
@@ -327,9 +333,9 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script src="js/geo.js?v=6"></script>
+  <script src="js/geo.js?v=7"></script>
   <script src="js/exports.js?v=6"></script>
-  <script src="app.js?v=14"></script>
+  <script src="app.js?v=15"></script>
   <!-- Cloudflare Web Analytics -->
   <script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "23c05d76c97e4675bec8ac857183a3b4"}'></script>
   <!-- End Cloudflare Web Analytics -->

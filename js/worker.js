@@ -12,7 +12,10 @@ for (const code of [0, 1, 3, 6, 8, 9, 10, 11]) {
 
 const SPEC_BANDS = ["green", "red", "nir", "swir22"];
 const HANSEN_VERSIONS = ["GFC-2025-v1.13", "GFC-2024-v1.12", "GFC-2023-v1.11"];
-const COMPOSITE_CACHE_LIMIT = 4;
+const DEFAULT_COMPOSITE_CACHE_LIMIT = 4;
+const DEFAULT_SCENE_CONCURRENCY = 3;
+const DEFAULT_HANSEN_CACHE_SIZE = 256;
+let compositeCacheLimit = DEFAULT_COMPOSITE_CACHE_LIMIT;
 const compositeCache = new Map();
 
 function postProgress(requestId, message) {
@@ -42,7 +45,7 @@ function cacheGet(key) {
 function cacheSet(key, val) {
   if (compositeCache.has(key)) compositeCache.delete(key);
   compositeCache.set(key, val);
-  while (compositeCache.size > COMPOSITE_CACHE_LIMIT) {
+  while (compositeCache.size > compositeCacheLimit) {
     const oldestKey = compositeCache.keys().next().value;
     compositeCache.delete(oldestKey);
   }
@@ -592,7 +595,7 @@ async function findStacItemsWithRelax(bbox, year, m1, m2, maxCloud) {
   return { year, items, effectiveCloud, cloudNote };
 }
 
-async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res, prefetched = null) {
+async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res, prefetched = null, sceneConcurrency = DEFAULT_SCENE_CONCURRENCY) {
   const key = getCacheKey(bbox, year, m1, m2, maxCloud, res);
   const cached = cacheGet(key);
   if (cached) {
@@ -649,8 +652,7 @@ async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res, pref
   const grid = GeoUtils.snapBoundsToGrid(utmBounds, res);
   const nPx = grid.width * grid.height;
 
-  // Load up to 3 scenes concurrently with deterministic day-mosaic assembly afterward
-  const SCENE_CONCURRENCY = 3;
+  // Load scenes with bounded concurrency (reduced on constrained/mobile devices to limit peak RAM)
   const tasks = [];
   for (const [day, items] of byDay.entries()) {
     for (const item of items) tasks.push({ day, item });
@@ -669,12 +671,12 @@ async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res, pref
       completedCount += 1;
       postProgress(
         requestId,
-        `Reading ${year} scenes (${completedCount}/${tasks.length}, ${res} m — latest: ${item.id})...`
+        `Reading ${year} scenes (${completedCount}/${tasks.length}, ${res} m, latest: ${item.id})...`
       );
     }
   }
 
-  const poolSize = Math.min(SCENE_CONCURRENCY, tasks.length);
+  const poolSize = Math.max(1, Math.min(sceneConcurrency, tasks.length));
   await Promise.all(Array.from({ length: poolSize }, () => runSceneWorker()));
 
   const mosaicByDay = new Map();
@@ -1042,7 +1044,9 @@ function hansenProxyUrl(filename) {
   return base.href;
 }
 
-async function readHansenVersionLossyear(ver, tileIds, bbox, crs, transform, width, height) {
+async function readHansenVersionLossyear(
+  ver, tileIds, bbox, crs, transform, width, height, hansenCacheSize = DEFAULT_HANSEN_CACHE_SIZE
+) {
   const [west, south, east, north] = bbox;
   const padMinLon = west - 0.01;
   const padMinLat = south - 0.01;
@@ -1063,7 +1067,7 @@ async function readHansenVersionLossyear(ver, tileIds, bbox, crs, transform, wid
       const tiff = await GeoTIFF.fromCustomClient(client, {
         allowFullFile: false,
         blockSize: 131072,
-        cacheSize: 256,
+        cacheSize: hansenCacheSize,
       });
       img = await tiff.getImage(0);
       const [tMinX, tMinY, tMaxX, tMaxY] = img.getBoundingBox();
@@ -1132,7 +1136,9 @@ async function readHansenVersionLossyear(ver, tileIds, bbox, crs, transform, wid
 }
 
 // Matches legacy analysis.py hansen_truth() (lossyear only; no treecover2000 threshold)
-async function loadHansenTruth(requestId, bbox, crs, transform, width, height, y1, y2) {
+async function loadHansenTruth(
+  requestId, bbox, crs, transform, width, height, y1, y2, hansenCacheSize = DEFAULT_HANSEN_CACHE_SIZE
+) {
   const tileIds = getHansenTileIds(bbox);
   let lastErrMsg = null;
 
@@ -1140,7 +1146,7 @@ async function loadHansenTruth(requestId, bbox, crs, transform, width, height, y
     postProgress(requestId, `Loading Hansen ${ver} lossyear reference tile(s) via /api/hansen...`);
     try {
       const lossDest = await readHansenVersionLossyear(
-        ver, tileIds, bbox, crs, transform, width, height
+        ver, tileIds, bbox, crs, transform, width, height, hansenCacheSize
       );
       if (!lossDest) continue;
 
@@ -1318,9 +1324,22 @@ function computeHansenAccuracy(pred, truthStrict, truthBuffered, rgbU8, srcW, wi
 
 async function runAnalysis(req) {
   const { requestId } = req;
+  const profile = req.device_profile || { mode: "standard" };
+  const isConstrained = profile.mode === "constrained";
+  const sceneConcurrency = isConstrained
+    ? Math.max(1, Math.min(2, Number(profile.sceneConcurrency) || 1))
+    : DEFAULT_SCENE_CONCURRENCY;
+  const hansenCacheSize = isConstrained
+    ? Math.max(16, Math.min(64, Number(profile.hansenCacheSize) || 32))
+    : DEFAULT_HANSEN_CACHE_SIZE;
+  compositeCacheLimit = isConstrained ? 2 : DEFAULT_COMPOSITE_CACHE_LIMIT;
+  while (compositeCache.size > compositeCacheLimit) {
+    compositeCache.delete(compositeCache.keys().next().value);
+  }
+
   const bbox = req.bbox.map(Number);
   const validationErrors = GeoUtils.validateRunParams(
-    bbox, req.y1, req.y2, req.m1, req.m2, req.res, req.timeline
+    bbox, req.y1, req.y2, req.m1, req.m2, req.res, req.timeline, undefined, { deviceProfile: profile }
   );
   if (validationErrors.length > 0) {
     throw new Error(validationErrors.join(" "));
@@ -1386,7 +1405,8 @@ async function runAnalysis(req) {
 
   const baseComp = await buildComposite(
     requestId, bbox, req.y1, req.m1, req.m2, req.max_cloud, req.res,
-    preflightByYear.get(req.y1).cached ? null : preflightByYear.get(req.y1)
+    preflightByYear.get(req.y1).cached ? null : preflightByYear.get(req.y1),
+    sceneConcurrency
   );
   if (baseComp.cloudNote) warnings.push(baseComp.cloudNote);
   const haPx = (req.res * req.res) / 10000.0;
@@ -1410,7 +1430,8 @@ async function runAnalysis(req) {
     try {
       yrComp = await buildComposite(
         requestId, bbox, yr, req.m1, req.m2, req.max_cloud, req.res,
-        entry.cached ? null : entry
+        entry.cached ? null : entry,
+        sceneConcurrency
       );
     } catch (err) {
       if (yr !== req.y2) {
@@ -1481,7 +1502,7 @@ async function runAnalysis(req) {
 
   if (req.check_acc) {
     const hResult = await loadHansenTruth(
-      requestId, bbox, baseComp.crs, baseComp.transform, finalWidth, finalHeight, req.y1, req.y2
+      requestId, bbox, baseComp.crs, baseComp.transform, finalWidth, finalHeight, req.y1, req.y2, hansenCacheSize
     );
     if (hResult.warning) warnings.push(hResult.warning);
     if (hResult.truth) {

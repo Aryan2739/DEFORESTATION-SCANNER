@@ -32,12 +32,105 @@ let lastResult = null;
 let tlChart = null;
 let analysisWorker = null;
 let activeRequestId = 0;
+let deviceProfile = null;
+let limitsUnlocked = false;
+
+const CONSTRAINED_LIMITS = {
+  mode: "constrained",
+  maxAreaKm2: 150,
+  maxTimelineSpanYears: 3,
+  sceneConcurrency: 1,
+  hansenCacheSize: 32,
+};
+
+const STANDARD_LIMITS = {
+  mode: "standard",
+  maxAreaKm2: null,
+  maxTimelineSpanYears: null,
+  sceneConcurrency: 3,
+  hansenCacheSize: 256,
+};
+
+function detectDeviceProfile() {
+  const nav = typeof navigator !== "undefined" ? navigator : {};
+  const deviceMemory = typeof nav.deviceMemory === "number" ? nav.deviceMemory : undefined;
+  const cores = typeof nav.hardwareConcurrency === "number" ? nav.hardwareConcurrency : undefined;
+  const saveData = Boolean(nav.connection && nav.connection.saveData === true);
+  const coarsePointer = Boolean(
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches
+  );
+  const screenW = typeof window !== "undefined"
+    ? Math.min(window.innerWidth || 9999, window.screen?.width || 9999)
+    : 9999;
+  const isMobile = Boolean(
+    nav.userAgentData?.mobile === true || (coarsePointer && screenW <= 900)
+  );
+
+  // Standard (unrestricted): non-mobile, no Save-Data, and either >= 8 GB RAM or
+  // browsers without deviceMemory (Safari/Firefox desktop) with > 4 logical cores.
+  const isUnrestrictedDesktop =
+    !isMobile &&
+    !saveData &&
+    (deviceMemory >= 8 || (deviceMemory === undefined && cores !== undefined && cores > 4));
+
+  const isConstrained =
+    isMobile ||
+    saveData ||
+    (deviceMemory !== undefined && deviceMemory <= 4) ||
+    (cores !== undefined && cores <= 4) ||
+    !isUnrestrictedDesktop;
+
+  const reasons = [];
+  if (isMobile) reasons.push("mobile device");
+  if (saveData) reasons.push("data saver");
+  if (deviceMemory !== undefined && deviceMemory <= 4) reasons.push(`${deviceMemory} GB memory`);
+  if (cores !== undefined && cores <= 4) reasons.push(`${cores} CPU cores`);
+
+  return isConstrained
+    ? { ...CONSTRAINED_LIMITS, reasons, deviceMemory, cores, isMobile, saveData }
+    : { ...STANDARD_LIMITS, reasons: [], deviceMemory, cores, isMobile, saveData };
+}
+
+function getEffectiveProfile() {
+  if (!deviceProfile || limitsUnlocked) return { ...STANDARD_LIMITS };
+  return deviceProfile;
+}
+
+function applyDeviceProfileUI() {
+  const effective = getEffectiveProfile();
+  const isConstrained = effective.mode === "constrained";
+  const resSelect = el("res");
+  const opt10 = resSelect.querySelector('option[value="10"]');
+  const opt20 = resSelect.querySelector('option[value="20"]');
+
+  if (opt10) opt10.disabled = isConstrained;
+  if (opt20) opt20.disabled = isConstrained;
+
+  if (isConstrained) {
+    resSelect.value = "40";
+    el("res-caption").textContent = "Light mode active: 40 m/px only (up to 150 km²).";
+    el("device-mode-text").textContent =
+      "Device memory mode active: resolution set to 40 m, area capped at 150 km², and annual timelines capped at 3 years to prevent browser crashes on lower-memory devices.";
+    el("device-mode-banner").classList.remove("hidden");
+  } else {
+    el("res-caption").textContent = "Default: 20 m/px (recommended). Max detail: 10 m/px.";
+    el("device-mode-banner").classList.add("hidden");
+  }
+  updateTelemetryStrip();
+}
 
 const el = (id) => document.getElementById(id);
 
 function updateTelemetryStrip() {
   const res = parseInt(el("res").value, 10);
-  const maxKm2 = appConfig.max_area_by_res[res] || 500;
+  const effective = getEffectiveProfile();
+  const defaultMaxKm2 = appConfig.max_area_by_res[res] || 500;
+  const maxKm2 =
+    effective.mode === "constrained" && typeof effective.maxAreaKm2 === "number"
+      ? Math.min(defaultMaxKm2, effective.maxAreaKm2)
+      : defaultMaxKm2;
   const area = GeoUtils.calcAreaKm2(currentBbox);
   const crs = GeoUtils.utmCrs(currentBbox);
   const [w, s, e, n] = currentBbox;
@@ -364,7 +457,7 @@ function setRunningState(running) {
 
 function ensureWorker() {
   if (analysisWorker) return analysisWorker;
-  analysisWorker = new Worker("./js/worker.js?v=14");
+  analysisWorker = new Worker("./js/worker.js?v=15");
 
   analysisWorker.onmessage = (ev) => {
     const msg = ev.data;
@@ -404,6 +497,7 @@ function ensureWorker() {
 }
 
 function runAnalysis() {
+  const effectiveProfile = getEffectiveProfile();
   const payload = {
     type: "analyze",
     requestId: ++activeRequestId,
@@ -420,6 +514,7 @@ function runAnalysis() {
     forest_thresh: parseFloat(el("forest-thresh").value),
     min_drop: parseFloat(el("min-drop").value),
     biomass: parseInt(el("biomass").value, 10),
+    device_profile: effectiveProfile,
   };
 
   const errors = GeoUtils.validateRunParams(
@@ -429,7 +524,9 @@ function runAnalysis() {
     payload.m1,
     payload.m2,
     payload.res,
-    payload.timeline
+    payload.timeline,
+    undefined,
+    { deviceProfile: effectiveProfile }
   );
   if (errors.length > 0) {
     showStatus(errors.join(" "), true);
@@ -620,6 +717,17 @@ function init() {
     if (e.target === el("modal-overlay")) el("modal-overlay").classList.add("hidden");
   });
 
+  el("unlock-limits-link").addEventListener("click", (e) => {
+    e.preventDefault();
+    limitsUnlocked = true;
+    applyDeviceProfileUI();
+    el("res").value = "20";
+    updateTelemetryStrip();
+    showStatus("Full limits unlocked for this session. High-resolution scans may use significantly more memory on lower-RAM or mobile devices.");
+  });
+
+  deviceProfile = detectDeviceProfile();
+  applyDeviceProfileUI();
   syncInputsFromBbox();
 }
 
