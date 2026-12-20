@@ -570,7 +570,29 @@ function medianOfSorted(arr, count) {
   return count % 2 === 1 ? arr[mid] : (arr[mid - 1] + arr[mid]) * 0.5;
 }
 
-async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res) {
+async function findStacItemsWithRelax(bbox, year, m1, m2, maxCloud) {
+  const mm1 = String(m1).padStart(2, "0");
+  const mm2 = String(m2).padStart(2, "0");
+  let items = await searchStacItems(bbox, year, m1, m2, maxCloud);
+  let effectiveCloud = maxCloud;
+  let cloudNote = null;
+
+  if (items.length === 0 && maxCloud < 50) {
+    const relaxedCloud = 50;
+    items = await searchStacItems(bbox, year, m1, m2, relaxedCloud);
+    if (items.length > 0) {
+      effectiveCloud = relaxedCloud;
+      cloudNote =
+        `Cloud filter relaxed for ${year}: no Sentinel-2 scenes had ≤${maxCloud}% tile cloud cover ` +
+        `(months ${mm1}–${mm2}), so the search automatically expanded to ≤${relaxedCloud}% ` +
+        `(clouds are masked per pixel with SCL).`;
+    }
+  }
+
+  return { year, items, effectiveCloud, cloudNote };
+}
+
+async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res, prefetched = null) {
   const key = getCacheKey(bbox, year, m1, m2, maxCloud, res);
   const cached = cacheGet(key);
   if (cached) {
@@ -580,29 +602,17 @@ async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res) {
 
   const mm1 = String(m1).padStart(2, "0");
   const mm2 = String(m2).padStart(2, "0");
-  postProgress(requestId, `Searching AWS Earth Search STAC for ${year} Sentinel-2 L2A scenes...`);
-  let allItems = await searchStacItems(bbox, year, m1, m2, maxCloud);
-  let effectiveCloud = maxCloud;
-  let cloudNote = null;
-
-  if (allItems.length === 0 && maxCloud < 50) {
-    const relaxedCloud = 50;
-    postProgress(
-      requestId,
-      `No scenes ≤${maxCloud}% cloud cover for ${year}; retrying up to ${relaxedCloud}% (SCL masks clouds per pixel)...`
-    );
-    allItems = await searchStacItems(bbox, year, m1, m2, relaxedCloud);
-    if (allItems.length > 0) {
-      effectiveCloud = relaxedCloud;
-      cloudNote =
-        `Cloud filter relaxed for ${year}: no Sentinel-2 scenes had ≤${maxCloud}% tile cloud cover ` +
-        `(months ${mm1}–${mm2}), so the search automatically expanded to ≤${relaxedCloud}% ` +
-        `(clouds are masked per pixel with SCL).`;
-    }
+  let searchRes = prefetched;
+  if (!searchRes) {
+    postProgress(requestId, `Searching AWS Earth Search STAC for ${year} Sentinel-2 L2A scenes...`);
+    searchRes = await findStacItemsWithRelax(bbox, year, m1, m2, maxCloud);
   }
+  const allItems = searchRes.items;
+  const effectiveCloud = searchRes.effectiveCloud;
+  const cloudNote = searchRes.cloudNote;
 
   if (allItems.length === 0) {
-    const triedNote = effectiveCloud > maxCloud ? ` (even after relaxing to ≤${effectiveCloud}%)` : "";
+    const triedNote = maxCloud < 50 ? ` (even after relaxing to ≤50%)` : "";
     throw new Error(
       `No Sentinel-2 scenes with ≤${maxCloud}% cloud cover found for ${year} ` +
       `(months ${mm1} to ${mm2})${triedNote}. ` +
@@ -1303,10 +1313,64 @@ async function runAnalysis(req) {
   }
 
   const warnings = [];
-  const baseComp = await buildComposite(requestId, bbox, req.y1, req.m1, req.m2, req.max_cloud, req.res);
+  const mm1 = String(req.m1).padStart(2, "0");
+  const mm2 = String(req.m2).padStart(2, "0");
+  const maxTriedCloud = Math.max(req.max_cloud, 50);
+
+  // Parallel STAC pre-flight across every requested year before downloading any COG pixels
+  const allYears = [req.y1, ...years];
+  postProgress(requestId, `Checking Sentinel-2 scene availability for ${allYears.join(", ")}...`);
+  const preflightResults = await Promise.all(
+    allYears.map(async (yr) => {
+      const cached = cacheGet(getCacheKey(bbox, yr, req.m1, req.m2, req.max_cloud, req.res));
+      if (cached) {
+        return { year: yr, cached: true, items: null, effectiveCloud: req.max_cloud, cloudNote: cached.cloudNote };
+      }
+      const resInfo = await findStacItemsWithRelax(bbox, yr, req.m1, req.m2, req.max_cloud);
+      return { year: yr, cached: false, ...resInfo };
+    })
+  );
+
+  const preflightByYear = new Map();
+  const missingEndpoints = [];
+  const skippedYears = new Set();
+  for (const entry of preflightResults) {
+    preflightByYear.set(entry.year, entry);
+    if (!entry.cached && entry.items.length === 0) {
+      if (entry.year === req.y1 || entry.year === req.y2) {
+        missingEndpoints.push(entry.year);
+      } else {
+        skippedYears.add(entry.year);
+      }
+    }
+  }
+
+  if (missingEndpoints.length > 0) {
+    const allMissing = [...missingEndpoints, ...skippedYears].sort((a, b) => a - b);
+    const relaxNote = req.max_cloud < 50 ? ` (even after relaxing cloud cover up to ≤${maxTriedCloud}%)` : "";
+    throw new Error(
+      `No Sentinel-2 scenes found for year(s): ${allMissing.join(", ")} ` +
+      `(required endpoint${missingEndpoints.length > 1 ? "s" : ""}: ${missingEndpoints.join(", ")}, ` +
+      `months ${mm1}–${mm2})${relaxNote}. ` +
+      `Aborted before downloading imagery. Try increasing Max Cloud (%) or widening the month range.`
+    );
+  }
+
+  for (const yr of [...skippedYears].sort((a, b) => a - b)) {
+    const relaxNote = req.max_cloud < 50 ? ` (even after relaxing to ≤${maxTriedCloud}%)` : "";
+    warnings.push(
+      `Skipped ${yr} in timeline: no Sentinel-2 scenes found for months ${mm1}–${mm2}${relaxNote}.`
+    );
+  }
+
+  const baseComp = await buildComposite(
+    requestId, bbox, req.y1, req.m1, req.m2, req.max_cloud, req.res,
+    preflightByYear.get(req.y1).cached ? null : preflightByYear.get(req.y1)
+  );
   if (baseComp.cloudNote) warnings.push(baseComp.cloudNote);
   const haPx = (req.res * req.res) / 10000.0;
 
+  const completedYears = [];
   const tlHa = [];
   const tlFrames = [];
   let finalLoss = null;
@@ -1319,13 +1383,28 @@ async function runAnalysis(req) {
   let targetScenes = 0;
 
   for (const yr of years) {
-    const yrComp = await buildComposite(requestId, bbox, yr, req.m1, req.m2, req.max_cloud, req.res);
+    if (skippedYears.has(yr)) continue;
+    const entry = preflightByYear.get(yr);
+    let yrComp;
+    try {
+      yrComp = await buildComposite(
+        requestId, bbox, yr, req.m1, req.m2, req.max_cloud, req.res,
+        entry.cached ? null : entry
+      );
+    } catch (err) {
+      if (yr !== req.y2) {
+        warnings.push(`Skipped ${yr} in timeline: ${err?.message || "no usable scenes"}.`);
+        continue;
+      }
+      throw err;
+    }
     if (yrComp.cloudNote) warnings.push(yrComp.cloudNote);
     postProgress(requestId, `Detecting canopy change for ${req.y1} → ${yr}...`);
     const det = detectLoss(baseComp, yrComp, req.min_drop, req.forest_thresh);
     const frameRgba = makeOverlayRgba(yrComp.rgbU8, yrComp.width, det.loss, det.width, det.height);
     const ha = roundTo(det.lossCount * haPx, 2);
 
+    completedYears.push(yr);
     tlHa.push(ha);
     tlFrames.push(frameRgba);
 
@@ -1432,7 +1511,7 @@ async function runAnalysis(req) {
         rgbARgba: finalRgbA,
         lossMask: finalLoss,
         tl: {
-          years,
+          years: completedYears,
           ha: tlHa,
           framesRgba: tlFrames,
         },
