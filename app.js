@@ -358,7 +358,7 @@ function setRunningState(running) {
 
 function ensureWorker() {
   if (analysisWorker) return analysisWorker;
-  analysisWorker = new Worker("./js/worker.js?v=11");
+  analysisWorker = new Worker("./js/worker.js?v=12");
 
   analysisWorker.onmessage = (ev) => {
     const msg = ev.data;

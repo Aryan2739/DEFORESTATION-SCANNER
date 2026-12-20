@@ -150,8 +150,9 @@ async function searchStacItems(bbox, year, m1, m2, maxCloud) {
     bbox,
     datetime: `${startDt}/${endDt}`,
     query: {
-      "eo:cloud_cover": { lt: maxCloud },
+      "eo:cloud_cover": { lte: maxCloud },
     },
+    sortby: [{ field: "properties.eo:cloud_cover", direction: "asc" }],
     limit: 100,
   };
 
@@ -577,12 +578,34 @@ async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res) {
     return cached;
   }
 
+  const mm1 = String(m1).padStart(2, "0");
+  const mm2 = String(m2).padStart(2, "0");
   postProgress(requestId, `Searching AWS Earth Search STAC for ${year} Sentinel-2 L2A scenes...`);
-  const allItems = await searchStacItems(bbox, year, m1, m2, maxCloud);
+  let allItems = await searchStacItems(bbox, year, m1, m2, maxCloud);
+  let effectiveCloud = maxCloud;
+  let cloudNote = null;
+
+  if (allItems.length === 0 && maxCloud < 50) {
+    const relaxedCloud = 50;
+    postProgress(
+      requestId,
+      `No scenes ≤${maxCloud}% cloud cover for ${year}; retrying up to ${relaxedCloud}% (SCL masks clouds per pixel)...`
+    );
+    allItems = await searchStacItems(bbox, year, m1, m2, relaxedCloud);
+    if (allItems.length > 0) {
+      effectiveCloud = relaxedCloud;
+      cloudNote =
+        `Cloud filter relaxed for ${year}: no Sentinel-2 scenes had ≤${maxCloud}% tile cloud cover ` +
+        `(months ${mm1}–${mm2}), so the search automatically expanded to ≤${relaxedCloud}% ` +
+        `(clouds are masked per pixel with SCL).`;
+    }
+  }
+
   if (allItems.length === 0) {
+    const triedNote = effectiveCloud > maxCloud ? ` (even after relaxing to ≤${effectiveCloud}%)` : "";
     throw new Error(
-      `No Sentinel-2 scenes with <${maxCloud}% cloud cover found for ${year} ` +
-      `(months ${String(m1).padStart(2, "0")} to ${String(m2).padStart(2, "0")}). ` +
+      `No Sentinel-2 scenes with ≤${maxCloud}% cloud cover found for ${year} ` +
+      `(months ${mm1} to ${mm2})${triedNote}. ` +
       `Try increasing Max Cloud (%) or widening the month range.`
     );
   }
@@ -714,6 +737,7 @@ async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res) {
     ndwi,
     validMask,
     sceneCount: selected.length,
+    cloudNote,
     width: grid.width,
     height: grid.height,
     crs,
@@ -1278,7 +1302,9 @@ async function runAnalysis(req) {
     years.push(req.y2);
   }
 
+  const warnings = [];
   const baseComp = await buildComposite(requestId, bbox, req.y1, req.m1, req.m2, req.max_cloud, req.res);
+  if (baseComp.cloudNote) warnings.push(baseComp.cloudNote);
   const haPx = (req.res * req.res) / 10000.0;
 
   const tlHa = [];
@@ -1294,6 +1320,7 @@ async function runAnalysis(req) {
 
   for (const yr of years) {
     const yrComp = await buildComposite(requestId, bbox, yr, req.m1, req.m2, req.max_cloud, req.res);
+    if (yrComp.cloudNote) warnings.push(yrComp.cloudNote);
     postProgress(requestId, `Detecting canopy change for ${req.y1} → ${yr}...`);
     const det = detectLoss(baseComp, yrComp, req.min_drop, req.forest_thresh);
     const frameRgba = makeOverlayRgba(yrComp.rgbU8, yrComp.width, det.loss, det.width, det.height);
@@ -1347,7 +1374,6 @@ async function runAnalysis(req) {
     `seasonal phenology or fire recovery, this corresponds to approximately ` +
     `${Math.round(co2).toLocaleString("en-US")} tCO2.`;
 
-  const warnings = [];
   let acc = null;
   let accImgRgba = null;
   let lastYear = null;
