@@ -649,37 +649,58 @@ async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res, pref
   const grid = GeoUtils.snapBoundsToGrid(utmBounds, res);
   const nPx = grid.width * grid.height;
 
-  const dayMosaics = [];
-  let loadedCount = 0;
+  // Load up to 3 scenes concurrently with deterministic day-mosaic assembly afterward
+  const SCENE_CONCURRENCY = 3;
+  const tasks = [];
   for (const [day, items] of byDay.entries()) {
-    let mosaic = null;
-    for (const item of items) {
-      loadedCount += 1;
+    for (const item of items) tasks.push({ day, item });
+  }
+  const sampledByIdx = new Array(tasks.length);
+  let nextIdx = 0;
+  let completedCount = 0;
+  postProgress(requestId, `Reading ${year} scenes (0/${tasks.length}, ${res} m)...`);
+
+  async function runSceneWorker() {
+    while (nextIdx < tasks.length) {
+      const idx = nextIdx++;
+      const { item } = tasks[idx];
+      const sampled = await readItemOntoGrid(item, grid, crs, res);
+      sampledByIdx[idx] = sampled;
+      completedCount += 1;
       postProgress(
         requestId,
-        `Reading ${year} scene ${loadedCount}/${selected.length} (${item.id}, ${res} m)...`
+        `Reading ${year} scenes (${completedCount}/${tasks.length}, ${res} m — latest: ${item.id})...`
       );
-      const sampled = await readItemOntoGrid(item, grid, crs, res);
-      if (!sampled) continue;
-      if (!mosaic) {
-        mosaic = sampled;
-      } else {
-        // Fill missing pixels from adjacent same-day tile (separately for display TCI and spectral bands)
-        for (let i = 0; i < nPx; i++) {
-          if (!mosaic.visValid[i] && sampled.visValid[i]) {
-            mosaic.visR[i] = sampled.visR[i];
-            mosaic.visG[i] = sampled.visG[i];
-            mosaic.visB[i] = sampled.visB[i];
-            mosaic.visValid[i] = 1;
-          }
-          if (Number.isNaN(mosaic.nir[i]) && !Number.isNaN(sampled.nir[i])) {
-            for (const b of SPEC_BANDS) mosaic[b][i] = sampled[b][i];
-          }
+    }
+  }
+
+  const poolSize = Math.min(SCENE_CONCURRENCY, tasks.length);
+  await Promise.all(Array.from({ length: poolSize }, () => runSceneWorker()));
+
+  const mosaicByDay = new Map();
+  for (let i = 0; i < tasks.length; i++) {
+    const sampled = sampledByIdx[i];
+    if (!sampled) continue;
+    const { day } = tasks[i];
+    const mosaic = mosaicByDay.get(day);
+    if (!mosaic) {
+      mosaicByDay.set(day, sampled);
+    } else {
+      // Fill missing pixels from adjacent same-day tile (separately for display TCI and spectral bands)
+      for (let p = 0; p < nPx; p++) {
+        if (!mosaic.visValid[p] && sampled.visValid[p]) {
+          mosaic.visR[p] = sampled.visR[p];
+          mosaic.visG[p] = sampled.visG[p];
+          mosaic.visB[p] = sampled.visB[p];
+          mosaic.visValid[p] = 1;
+        }
+        if (Number.isNaN(mosaic.nir[p]) && !Number.isNaN(sampled.nir[p])) {
+          for (const b of SPEC_BANDS) mosaic[b][p] = sampled[b][p];
         }
       }
     }
-    if (mosaic) dayMosaics.push(mosaic);
   }
+  const dayMosaics = [...mosaicByDay.values()];
 
   if (dayMosaics.length === 0) {
     throw new Error(`No overlapping Sentinel-2 COG data could be read for ${year}.`);

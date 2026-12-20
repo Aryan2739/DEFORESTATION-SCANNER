@@ -6,10 +6,16 @@ const APP_CONFIG = {
   current_year: new Date().getFullYear(),
   regions: {
     "Hasdeo Arand PEKB Mine, India": [82.775, 22.795, 82.845, 22.854],
-    "Rondônia: Amazon Arc, Brazil": [-62.06, -10.06, -61.94, -9.94],
-    "East Kalimantan: Borneo, Indonesia": [117.08, 0.42, 117.20, 0.54],
+    "Rondônia: Amazon Arc, Brazil": [-63.50, -10.75, -63.40, -10.65],
+    "East Kalimantan: Borneo, Indonesia": [117.35, 0.95, 117.45, 1.05],
     "Chandrapur: Tadoba Buffer, India": [79.32, 19.82, 79.44, 19.94],
     "Select on Map / Custom AOI": null,
+  },
+  preset_defaults: {
+    "Hasdeo Arand PEKB Mine, India": { y1: 2017, y2: 2024, m1: 10, m2: 12 },
+    "Rondônia: Amazon Arc, Brazil": { y1: 2017, y2: 2024, m1: 1, m2: 12 },
+    "East Kalimantan: Borneo, Indonesia": { y1: 2017, y2: 2024, m1: 1, m2: 12 },
+    "Chandrapur: Tadoba Buffer, India": { y1: 2017, y2: 2024, m1: 10, m2: 12 },
   },
   max_area_by_res: GeoUtils.MAX_AREA_BY_RES,
   max_timeline_area_10m: GeoUtils.MAX_TIMELINE_AREA_10M,
@@ -358,7 +364,7 @@ function setRunningState(running) {
 
 function ensureWorker() {
   if (analysisWorker) return analysisWorker;
-  analysisWorker = new Worker("./js/worker.js?v=13");
+  analysisWorker = new Worker("./js/worker.js?v=14");
 
   analysisWorker.onmessage = (ev) => {
     const msg = ev.data;
@@ -494,6 +500,15 @@ function init() {
 
   presetSel.addEventListener("change", () => {
     const b = appConfig.regions[presetSel.value];
+    const defaults = appConfig.preset_defaults?.[presetSel.value];
+    if (defaults) {
+      el("y1").value = String(defaults.y1);
+      el("y2").value = String(defaults.y2);
+      el("m1").value = String(defaults.m1);
+      el("m2").value = String(defaults.m2);
+      updateMonthLabel();
+      el("hansen-year-note").classList.toggle("hidden", defaults.y2 <= 2025);
+    }
     if (b) {
       currentBbox = [...b];
       syncInputsFromBbox();
