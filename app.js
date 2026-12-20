@@ -319,8 +319,32 @@ function renderResults(r) {
     });
   }
 
-  // Hansen validation deferred to Phase 2
-  el("tab-btn-hansen").classList.add("hidden");
+  // Hansen validation
+  const hasHansen = Boolean(r.acc);
+  el("tab-btn-hansen").classList.toggle("hidden", !hasHansen);
+  if (hasHansen) {
+    const fillScoreGrid = (gridId, prefix, scores) => {
+      el(gridId).innerHTML = [
+        ["PRECISION", scores.precision],
+        ["RECALL", scores.recall],
+        ["F1 SCORE", scores.f1],
+        ["IoU", scores.iou],
+      ]
+        .map(([k, v]) => `<div class="metric-card"><div class="metric-label">${prefix} ${k}</div><div class="metric-val">${v}</div></div>`)
+        .join("");
+    };
+    fillScoreGrid("hansen-strict-grid", "STRICT", r.acc.strict);
+    fillScoreGrid("hansen-buf-grid", "BUFFERED", r.acc.buffered);
+    if (r.accImgRgba) {
+      drawRgbaToCanvas(el("hansen-img"), r.width, r.height, r.accImgRgba);
+    }
+    const verText = r.hansen_ver ? ` (${r.hansen_ver}, through ${r.last_year})` : "";
+    const haText = typeof r.acc.hansen_loss_ha === "number"
+      ? ` | Hansen strict loss: ${r.acc.hansen_loss_ha.toLocaleString()} ha`
+      : "";
+    el("hansen-caption").textContent =
+      `Green = Agreement with Hansen GFC${verText} | Red = Flagged only by Sentinel-2 | Blue = Flagged only by Hansen GFC${haText}`;
+  }
 }
 
 function setRunningState(running) {
@@ -334,7 +358,7 @@ function setRunningState(running) {
 
 function ensureWorker() {
   if (analysisWorker) return analysisWorker;
-  analysisWorker = new Worker("./js/worker.js?v=8");
+  analysisWorker = new Worker("./js/worker.js?v=11");
 
   analysisWorker.onmessage = (ev) => {
     const msg = ev.data;
@@ -386,7 +410,7 @@ function runAnalysis() {
     res: parseInt(el("res").value, 10),
     max_cloud: parseInt(el("max-cloud").value, 10),
     timeline: el("timeline").checked,
-    check_acc: false, // Phase 1: Hansen GFC validation deferred to Phase 2
+    check_acc: el("check-acc").checked,
     forest_thresh: parseFloat(el("forest-thresh").value),
     min_drop: parseFloat(el("min-drop").value),
     biomass: parseInt(el("biomass").value, 10),
@@ -463,8 +487,10 @@ function init() {
   el("m1").addEventListener("change", updateMonthLabel);
   el("m2").addEventListener("change", updateMonthLabel);
 
-  // Hansen validation disabled in Phase 1
-  el("hansen-year-note").classList.add("hidden");
+  el("y2").addEventListener("input", () => {
+    el("hansen-year-note").classList.toggle("hidden", parseInt(el("y2").value, 10) <= 2025);
+  });
+  el("hansen-year-note").classList.toggle("hidden", parseInt(el("y2").value, 10) <= 2025);
 
   presetSel.addEventListener("change", () => {
     const b = appConfig.regions[presetSel.value];
@@ -560,7 +586,7 @@ function init() {
     e.preventDefault();
     el("modal-body").innerHTML = `
       <h3>Privacy Policy &amp; Data Notice</h3>
-      <p><b>1. Client-side processing:</b> All satellite processing runs directly inside your browser using a Web Worker. Coordinates and dates you select are sent directly to AWS Earth Search (Element 84) to fetch Sentinel-2 L2A Cloud Optimized GeoTIFF windows. Place searches are sent to Photon (Komoot) with Open-Meteo Geocoding as fallback. No personal data is sent to a custom backend server.</p>
+      <p><b>1. Client-side processing:</b> All satellite processing runs directly inside your browser using a Web Worker. Coordinates and dates you select are sent directly to AWS Earth Search (Element 84) for Sentinel-2 L2A Cloud Optimized GeoTIFF windows. When Hansen validation is enabled, byte-range tile requests are streamed through the same-origin <code>/api/hansen</code> Cloudflare Pages Function from Google Cloud Public Datasets. Place searches are sent to Photon (Komoot) with Open-Meteo Geocoding as fallback. No personal data is stored on a backend server.</p>
       <p><b>2. Please read before using the results:</b> Spectral canopy loss does not prove permanent deforestation. Verify results with field visits or high-resolution imagery.</p>
       <p><b>3. Area limits:</b> 10 m up to 150 km&sup2;, 20 m up to 500 km&sup2;, 40 m up to 900 km&sup2;.</p>
     `;

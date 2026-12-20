@@ -11,6 +11,7 @@ for (const code of [0, 1, 3, 6, 8, 9, 10, 11]) {
 }
 
 const SPEC_BANDS = ["green", "red", "nir", "swir22"];
+const HANSEN_VERSIONS = ["GFC-2025-v1.13", "GFC-2024-v1.12", "GFC-2023-v1.11"];
 const COMPOSITE_CACHE_LIMIT = 4;
 const compositeCache = new Map();
 
@@ -185,40 +186,108 @@ async function searchStacItems(bbox, year, m1, m2, maxCloud) {
   return allFeatures;
 }
 
-async function openBestOverview(url, targetRes) {
-  const tiff = await GeoTIFF.fromUrl(url, { allowFullFile: false });
-  const count = await tiff.getImageCount();
-  const fullImg = await tiff.getImage(0);
-  const fullBbox = fullImg.getBoundingBox(); // [minX, minY, maxX, maxY]
-  const spanX = fullBbox[2] - fullBbox[0];
-  const spanY = fullBbox[3] - fullBbox[1];
+function createDiagnosticClient(url, stepLabel) {
+  const client = {
+    url,
+    lastError: null,
+    async request({ headers, signal } = {}) {
+      const hdrs = headers ? { ...headers } : {};
+      const range = hdrs.Range || hdrs.range || "";
+      const rangeNote = range ? ` [Range: ${range}]` : "";
+      const maxAttempts = 2;
 
-  let bestImg = fullImg;
-  let bestResX = Math.abs(spanX / fullImg.getWidth());
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        let resp;
+        try {
+          resp = await fetch(url, { headers: hdrs, signal });
+        } catch (err) {
+          const msg = `${stepLabel}: network error (${err?.message || err}) on ${url}${rangeNote}`;
+          client.lastError = msg;
+          if (attempt < maxAttempts && !signal?.aborted) {
+            await new Promise((r) => setTimeout(r, 350));
+            continue;
+          }
+          throw new Error(msg);
+        }
 
-  // Select the coarsest overview whose native resolution is still <= targetRes * 1.05
-  for (let i = 1; i < count; i++) {
-    const img = await tiff.getImage(i);
-    const rx = Math.abs(spanX / img.getWidth());
-    const ry = Math.abs(spanY / img.getHeight());
-    if (rx <= targetRes * 1.05 && ry <= targetRes * 1.05 && rx >= bestResX) {
-      bestImg = img;
-      bestResX = rx;
-    }
-  }
-  const imgW = bestImg.getWidth();
-  const imgH = bestImg.getHeight();
-  const resX = spanX / imgW;
-  const resY = spanY / imgH;
+        if (resp.status >= 200 && resp.status <= 299) {
+          return {
+            ok: true,
+            status: resp.status,
+            getHeader: (name) => resp.headers.get(name) || undefined,
+            getData: () => resp.arrayBuffer(),
+          };
+        }
 
-  return {
-    image: bestImg,
-    bbox: fullBbox,
-    width: imgW,
-    height: imgH,
-    resX,
-    resY,
+        const msg = `${stepLabel}: HTTP ${resp.status} ${resp.statusText || "Error"} on ${url}${rangeNote}`;
+        client.lastError = msg;
+        const retryable = resp.status === 429 || resp.status >= 500;
+        if (retryable && attempt < maxAttempts && !signal?.aborted) {
+          await new Promise((r) => setTimeout(r, 350));
+          continue;
+        }
+        return {
+          ok: false,
+          status: resp.status,
+          getHeader: (name) => resp.headers.get(name) || undefined,
+          getData: () => resp.arrayBuffer(),
+        };
+      }
+    },
   };
+  return client;
+}
+
+function formatTiffError(stepLabel, url, client, err) {
+  if (client?.lastError) return new Error(client.lastError);
+  const msg = String(err?.message || err || "Unknown GeoTIFF error");
+  if (msg.includes(url)) return new Error(msg);
+  return new Error(`${stepLabel}: ${msg} on ${url}`);
+}
+
+async function openBestOverview(url, targetRes, stepLabel) {
+  // Sentinel-2 COGs are already internally tiled (1024x1024), so omit BlockedSource
+  // to avoid cache eviction / AggregateError masking while preserving exact HTTP errors.
+  const label = stepLabel || "Sentinel-2 COG read";
+  const client = createDiagnosticClient(url, label);
+  let tiff, count, fullImg, bestImg;
+  try {
+    tiff = await GeoTIFF.fromCustomClient(client, { allowFullFile: false });
+    count = await tiff.getImageCount();
+    fullImg = await tiff.getImage(0);
+    const fullBbox = fullImg.getBoundingBox(); // [minX, minY, maxX, maxY]
+    const spanX = fullBbox[2] - fullBbox[0];
+    const spanY = fullBbox[3] - fullBbox[1];
+
+    bestImg = fullImg;
+    let bestResX = Math.abs(spanX / fullImg.getWidth());
+
+    // Select the coarsest overview whose native resolution is still <= targetRes * 1.05
+    for (let i = 1; i < count; i++) {
+      const img = await tiff.getImage(i);
+      const rx = Math.abs(spanX / img.getWidth());
+      const ry = Math.abs(spanY / img.getHeight());
+      if (rx <= targetRes * 1.05 && ry <= targetRes * 1.05 && rx >= bestResX) {
+        bestImg = img;
+        bestResX = rx;
+      }
+    }
+    const imgW = bestImg.getWidth();
+    const imgH = bestImg.getHeight();
+    return {
+      image: bestImg,
+      client,
+      url,
+      stepLabel: label,
+      bbox: fullBbox,
+      width: imgW,
+      height: imgH,
+      resX: spanX / imgW,
+      resY: spanY / imgH,
+    };
+  } catch (err) {
+    throw formatTiffError(label, url, client, err);
+  }
 }
 
 // Compute the source pixel window covering target grid bbox, returning null if disjoint
@@ -360,25 +429,30 @@ async function readItemOntoGrid(item, grid, targetCrs, res) {
   // Read all 6 COG windows for this item concurrently via HTTP Range requests
   const loaded = await Promise.all(
     bandAssets.map(async ({ name, asset }) => {
-      const info = await openBestOverview(asset.href, res);
+      const stepLabel = `Reading ${item.id} (${name})`;
+      const info = await openBestOverview(asset.href, res, stepLabel);
       const win = computeSourceWindow(info, queryBounds);
       if (!win) return { name, empty: true };
-      if (name === "visual") {
+      try {
+        if (name === "visual") {
+          const rasters = await info.image.readRasters({
+            window: [win.x0, win.y0, win.x1, win.y1],
+            samples: [0, 1, 2],
+          });
+          return { name, empty: false, info, win, r: rasters[0], g: rasters[1], b: rasters[2] };
+        }
         const rasters = await info.image.readRasters({
           window: [win.x0, win.y0, win.x1, win.y1],
-          samples: [0, 1, 2],
+          samples: [0],
         });
-        return { name, empty: false, info, win, r: rasters[0], g: rasters[1], b: rasters[2] };
+        const data = rasters[0];
+        const { scale, offset } = name === "scl"
+          ? { scale: 1.0, offset: 0.0 }
+          : getRawScaleOffset(asset, item);
+        return { name, empty: false, info, win, data, scale, offset };
+      } catch (err) {
+        throw formatTiffError(stepLabel, asset.href, info.client, err);
       }
-      const rasters = await info.image.readRasters({
-        window: [win.x0, win.y0, win.x1, win.y1],
-        samples: [0],
-      });
-      const data = rasters[0];
-      const { scale, offset } = name === "scl"
-        ? { scale: 1.0, offset: 0.0 }
-        : getRawScaleOffset(asset, item);
-      return { name, empty: false, info, win, data, scale, offset };
     })
   );
 
@@ -863,6 +937,330 @@ function roundTo(val, digits) {
   return Math.round(val * f) / f;
 }
 
+// 3x3 binary dilation matching scipy.ndimage.binary_dilation(..., np.ones((3,3)), border_value=0)
+function binaryDilate3x3(src, width, height) {
+  const out = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) {
+    const y0 = Math.max(0, y - 1);
+    const y1 = Math.min(height - 1, y + 1);
+    for (let x = 0; x < width; x++) {
+      const x0 = Math.max(0, x - 1);
+      const x1 = Math.min(width - 1, x + 1);
+      let hit = 0;
+      for (let yy = y0; yy <= y1 && !hit; yy++) {
+        const ro = yy * width;
+        for (let xx = x0; xx <= x1; xx++) {
+          if (src[ro + xx]) {
+            hit = 1;
+            break;
+          }
+        }
+      }
+      out[y * width + x] = hit;
+    }
+  }
+  return out;
+}
+
+function getHansenTileIds(bbox) {
+  const [west, south, east, north] = bbox;
+  const topStart = Math.ceil(south / 10) * 10;
+  const topEnd = Math.ceil(north / 10) * 10;
+  const leftStart = Math.floor(west / 10) * 10;
+  const leftEnd = Math.floor(east / 10) * 10;
+
+  const tiles = [];
+  for (let t = topStart; t <= topEnd; t += 10) {
+    const tStr = `${String(Math.abs(t)).padStart(2, "0")}${t >= 0 ? "N" : "S"}`;
+    for (let l = leftStart; l <= leftEnd; l += 10) {
+      const lStr = `${String(Math.abs(l)).padStart(3, "0")}${l >= 0 ? "E" : "W"}`;
+      tiles.push(`${tStr}_${lStr}`);
+    }
+  }
+  return tiles;
+}
+
+function hansenProxyUrl(filename) {
+  // Resolve relative to worker script (/js/worker.js -> /api/hansen)
+  const base = new URL("../api/hansen", self.location.href);
+  base.searchParams.set("file", filename);
+  return base.href;
+}
+
+async function readHansenVersionLossyear(ver, tileIds, bbox, crs, transform, width, height) {
+  const [west, south, east, north] = bbox;
+  const padMinLon = west - 0.01;
+  const padMinLat = south - 0.01;
+  const padMaxLon = east + 0.01;
+  const padMaxLat = north + 0.01;
+
+  // Read only the intersecting byte-range strip windows for each required tile
+  const tileEntries = [];
+  for (const tileId of tileIds) {
+    const filename = `Hansen_${ver}_lossyear_${tileId}.tif`;
+    const url = hansenProxyUrl(filename);
+    const stepLabel = `Reading Hansen ${ver} tile ${tileId}`;
+    const client = createDiagnosticClient(url, stepLabel);
+    let img, rasters;
+    try {
+      // Enable BlockedSource coalescing: Hansen tiles are 1-row-per-strip LZW TIFFs (40,000 strips),
+      // so without blockSize geotiff.js issues hundreds of 4-byte Range requests for strip tables.
+      const tiff = await GeoTIFF.fromCustomClient(client, {
+        allowFullFile: false,
+        blockSize: 131072,
+        cacheSize: 256,
+      });
+      img = await tiff.getImage(0);
+      const [tMinX, tMinY, tMaxX, tMaxY] = img.getBoundingBox();
+      const imgW = img.getWidth();
+      const imgH = img.getHeight();
+      const resX = (tMaxX - tMinX) / imgW;
+      const resY = (tMaxY - tMinY) / imgH;
+
+      if (padMaxLon <= tMinX || padMinLon >= tMaxX || padMaxLat <= tMinY || padMinLat >= tMaxY) {
+        continue;
+      }
+
+      const x0 = Math.max(0, Math.floor((padMinLon - tMinX) / resX));
+      const x1 = Math.min(imgW, Math.ceil((padMaxLon - tMinX) / resX));
+      const y0 = Math.max(0, Math.floor((tMaxY - padMaxLat) / resY));
+      const y1 = Math.min(imgH, Math.ceil((tMaxY - padMinLat) / resY));
+      if (x1 <= x0 || y1 <= y0) continue;
+
+      rasters = await img.readRasters({
+        window: [x0, y0, x1, y1],
+        samples: [0],
+      });
+      tileEntries.push({
+        data: rasters[0],
+        winW: x1 - x0,
+        winH: y1 - y0,
+        x0,
+        y0,
+        tMinX,
+        tMaxY,
+        resX,
+        resY,
+      });
+    } catch (err) {
+      throw formatTiffError(stepLabel, url, client, err);
+    }
+  }
+
+  if (tileEntries.length === 0) {
+    return null;
+  }
+
+  const parsedUtm = GeoUtils.parseEpsgUtm(crs);
+  const [originX, originY, pxW, pxH] = transform;
+  const dest = new Uint8Array(width * height);
+
+  // Align via nearest-neighbor reprojection from EPSG:4326 to the Sentinel-2 UTM grid
+  for (let gy = 0; gy < height; gy++) {
+    const utmY = originY + (gy + 0.5) * pxH;
+    const rowOff = gy * width;
+    for (let gx = 0; gx < width; gx++) {
+      const utmX = originX + (gx + 0.5) * pxW;
+      const [lat, lon] = GeoUtils.utmToLatLon(utmX, utmY, parsedUtm.zone, parsedUtm.isNorth);
+      for (let i = 0; i < tileEntries.length; i++) {
+        const te = tileEntries[i];
+        const ix = Math.floor((lon - te.tMinX) / te.resX) - te.x0;
+        const iy = Math.floor((te.tMaxY - lat) / te.resY) - te.y0;
+        if (ix >= 0 && ix < te.winW && iy >= 0 && iy < te.winH) {
+          dest[rowOff + gx] = te.data[iy * te.winW + ix];
+          break;
+        }
+      }
+    }
+  }
+  return dest;
+}
+
+// Matches legacy analysis.py hansen_truth() (lossyear only; no treecover2000 threshold)
+async function loadHansenTruth(requestId, bbox, crs, transform, width, height, y1, y2) {
+  const tileIds = getHansenTileIds(bbox);
+  let lastErrMsg = null;
+
+  for (const ver of HANSEN_VERSIONS) {
+    postProgress(requestId, `Loading Hansen ${ver} lossyear reference tile(s) via /api/hansen...`);
+    try {
+      const lossDest = await readHansenVersionLossyear(
+        ver, tileIds, bbox, crs, transform, width, height
+      );
+      if (!lossDest) continue;
+
+      const lastYr = parseInt(ver.split("-")[1], 10);
+      if (y1 >= lastYr) {
+        return {
+          truth: null,
+          warning:
+            `Hansen ${ver} reference data ends in ${lastYr}, so it cannot validate ` +
+            `changes between ${y1} and ${y2}. Set Baseline Year < ${lastYr} and Target Year <= ${lastYr} ` +
+            `to compute Hansen validation scores.`,
+        };
+      }
+
+      let warning = null;
+      if (y2 > lastYr) {
+        warning =
+          `Note: Hansen ${ver} only covers through ${lastYr}. Validation metrics below ` +
+          `compare against Hansen loss through ${lastYr} (post-${lastYr} losses are not in Hansen yet).`;
+      }
+
+      const y1Strict = Math.max(1, (y1 - 2000) + 1);
+      const y2Strict = Math.min(lastYr - 2000, y2 - 2000);
+      const y1Buf = Math.max(1, (y1 - 2000) - 1);
+      const y2Buf = Math.min(lastYr - 2000, (y2 - 2000) + 1);
+
+      const nPx = width * height;
+      const truthStrict = new Uint8Array(nPx);
+      const truthBuffered = new Uint8Array(nPx);
+      let strictCount = 0;
+      for (let i = 0; i < nPx; i++) {
+        const v = lossDest[i];
+        if (v >= y1Strict && v <= y2Strict) {
+          truthStrict[i] = 1;
+          strictCount += 1;
+        }
+        if (v >= y1Buf && v <= y2Buf) {
+          truthBuffered[i] = 1;
+        }
+      }
+
+      return {
+        truth: {
+          truthStrict,
+          truthBuffered,
+          strictCount,
+          lastYr,
+          version: ver,
+        },
+        warning,
+      };
+    } catch (err) {
+      lastErrMsg = String(err?.message || err || "Unknown error");
+      // If proxy endpoint doesn't exist locally (e.g. plain static file server), stop immediately
+      if (/HTTP (405|501)|network error|Failed to fetch|NetworkError/i.test(lastErrMsg)) {
+        return {
+          truth: null,
+          warning: `Hansen GFC validation proxy (/api/hansen) failed — skipped. Details: ${lastErrMsg}`,
+        };
+      }
+      console.warn(`Hansen ${ver} read failed:`, err);
+    }
+  }
+
+  return {
+    truth: null,
+    warning: lastErrMsg
+      ? `Could not load Hansen reference data — validation skipped. Details: ${lastErrMsg}`
+      : "Could not load the Hansen reference data. Validation was skipped; please retry later.",
+  };
+}
+
+function computeScoreBlock(tpCount, fpCount, fnCount) {
+  const prec = tpCount / Math.max(tpCount + fpCount, 1);
+  const rec = tpCount / Math.max(tpCount + fnCount, 1);
+  const f1 = (2 * prec * rec) / Math.max(prec + rec, 1e-9);
+  const iou = tpCount / Math.max(tpCount + fpCount + fnCount, 1);
+  return {
+    precision: roundTo(prec, 3),
+    recall: roundTo(rec, 3),
+    f1: roundTo(f1, 3),
+    iou: roundTo(iou, 3),
+  };
+}
+
+// Strict + Buffered validation against Hansen GFC.
+// Buffered Precision checks predicted loss against 3x3-dilated Hansen [y1-1, y2+1].
+// Buffered Recall checks strict Hansen [y1+1, y2] against 3x3-dilated predicted loss
+// so future-year clearings (e.g. 2025 inside a 2024 scan) do not penalize recall or F1.
+function computeHansenAccuracy(pred, truthStrict, truthBuffered, rgbU8, srcW, width, height, haPx) {
+  const n = width * height;
+  let strictTp = 0, strictFp = 0, strictFn = 0, strictTruthCount = 0;
+  for (let i = 0; i < n; i++) {
+    const p = pred[i];
+    const t = truthStrict[i];
+    if (t) strictTruthCount += 1;
+    if (p && t) strictTp += 1;
+    else if (p && !t) strictFp += 1;
+    else if (!p && t) strictFn += 1;
+  }
+  const strictScores = computeScoreBlock(strictTp, strictFp, strictFn);
+
+  const tBuf = binaryDilate3x3(truthBuffered, width, height);
+  const pBuf = binaryDilate3x3(pred, width, height);
+
+  let tpPCount = 0, tpTCount = 0, nFp = 0, nFn = 0, bufTruthCount = 0;
+  const accImgRgba = new Uint8ClampedArray(n * 4);
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    const sRow = y * srcW * 3;
+    const dRow = row * 4;
+    for (let x = 0; x < width; x++) {
+      const i = row + x;
+      const p = pred[i];
+      const ts = truthStrict[i];
+      const tb = truthBuffered[i];
+      if (tb) bufTruthCount += 1;
+
+      const tpP = p && tBuf[i];   // Predicted matched by dilated Hansen [y1-1, y2+1]
+      const tpT = ts && pBuf[i];  // Strict Hansen [y1+1, y2] matched by dilated predicted
+      const fpB = p && !tBuf[i];  // Predicted not in dilated Hansen [y1-1, y2+1]
+      const fnB = ts && !pBuf[i]; // Strict Hansen [y1+1, y2] missed by dilated predicted
+
+      if (tpP) tpPCount += 1;
+      if (tpT) tpTCount += 1;
+      if (fpB) nFp += 1;
+      if (fnB) nFn += 1;
+
+      const s = sRow + x * 3;
+      const d = dRow + x * 4;
+      let r = Math.min(255, Math.round(rgbU8[s] * 0.45));
+      let g = Math.min(255, Math.round(rgbU8[s + 1] * 0.45));
+      let b = Math.min(255, Math.round(rgbU8[s + 2] * 0.45));
+
+      if (tpP || (p && ts)) {
+        r = 38; g = 217; b = 89;   // [0.15, 0.85, 0.35] Agreement
+      }
+      if (fpB) {
+        r = 230; g = 51; b = 38;   // [0.90, 0.20, 0.15] Sentinel-2 only
+      }
+      if (fnB) {
+        r = 51; g = 140; b = 242;  // [0.20, 0.55, 0.95] Hansen strict only
+      }
+      accImgRgba[d] = r;
+      accImgRgba[d + 1] = g;
+      accImgRgba[d + 2] = b;
+      accImgRgba[d + 3] = 255;
+    }
+  }
+
+  const precBuf = tpPCount / Math.max(tpPCount + nFp, 1);
+  const recBuf = tpTCount / Math.max(tpTCount + nFn, 1);
+  const f1Buf = (2 * precBuf * recBuf) / Math.max(precBuf + recBuf, 1e-9);
+  const nTp = Math.max(tpPCount, tpTCount);
+  const iouBuf = nTp / Math.max(nTp + nFp + nFn, 1);
+  const bufferedScores = {
+    precision: roundTo(precBuf, 3),
+    recall: roundTo(recBuf, 3),
+    f1: roundTo(f1Buf, 3),
+    iou: roundTo(iouBuf, 3),
+  };
+  const acc = {
+    strict: strictScores,
+    buffered: bufferedScores,
+    precision: strictScores.precision,
+    recall: strictScores.recall,
+    f1: strictScores.f1,
+    iou: strictScores.iou,
+    hansen_loss_ha: roundTo(strictTruthCount * haPx, 1),
+    hansen_buffered_loss_ha: roundTo(bufTruthCount * haPx, 1),
+  };
+
+  return { acc, accImgRgba };
+}
+
 async function runAnalysis(req) {
   const { requestId } = req;
   const bbox = req.bbox.map(Number);
@@ -891,6 +1289,7 @@ async function runAnalysis(req) {
   let finalHeight = baseComp.height;
   let finalForestCount = 0;
   let finalLossCount = 0;
+  let targetCompRef = null;
   let targetScenes = 0;
 
   for (const yr of years) {
@@ -911,6 +1310,7 @@ async function runAnalysis(req) {
       finalLossCount = det.lossCount;
       finalRgbA = rgbU8ToRgba(yrComp.rgbU8, yrComp.width, det.width, det.height);
       targetScenes = yrComp.sceneCount;
+      targetCompRef = yrComp;
     }
   }
 
@@ -948,8 +1348,32 @@ async function runAnalysis(req) {
     `${Math.round(co2).toLocaleString("en-US")} tCO2.`;
 
   const warnings = [];
+  let acc = null;
+  let accImgRgba = null;
+  let lastYear = null;
+  let hansenVer = null;
+
   if (req.check_acc) {
-    warnings.push("Hansen GFC validation is deferred to Phase 2 (Cloudflare Worker proxy).");
+    const hResult = await loadHansenTruth(
+      requestId, bbox, baseComp.crs, baseComp.transform, finalWidth, finalHeight, req.y1, req.y2
+    );
+    if (hResult.warning) warnings.push(hResult.warning);
+    if (hResult.truth) {
+      lastYear = hResult.truth.lastYr;
+      hansenVer = hResult.truth.version;
+      const evalRes = computeHansenAccuracy(
+        finalLoss,
+        hResult.truth.truthStrict,
+        hResult.truth.truthBuffered,
+        targetCompRef.rgbU8,
+        targetCompRef.width,
+        finalWidth,
+        finalHeight,
+        haPx
+      );
+      acc = evalRes.acc;
+      accImgRgba = evalRes.accImgRgba;
+    }
   }
 
   const overlayRgba = tlFrames[tlFrames.length - 1];
@@ -959,6 +1383,7 @@ async function runAnalysis(req) {
     finalLoss.buffer,
     ...tlFrames.map((f) => f.buffer),
   ];
+  if (accImgRgba) transfer.push(accImgRgba.buffer);
 
   self.postMessage(
     {
@@ -985,7 +1410,10 @@ async function runAnalysis(req) {
           ha: tlHa,
           framesRgba: tlFrames,
         },
-        acc: null,
+        acc,
+        accImgRgba,
+        last_year: lastYear,
+        hansen_ver: hansenVer,
       },
     },
     transfer

@@ -112,7 +112,7 @@
             </div>
           </div>
           <p class="field-caption">Cloud-masked seasonal window applied to both years.</p>
-          <p class="field-caption warn-caption hidden" id="hansen-year-note">Note: Hansen GFC reference data covers through 2024. Use Target Year &le; 2024 for non-zero validation metrics.</p>
+          <p class="field-caption warn-caption hidden" id="hansen-year-note">Note: Hansen GFC-2025-v1.13 reference data covers through 2025. Use Target Year &le; 2025 for full validation coverage.</p>
         </div>
 
         <!-- 03 ANALYSIS SETUP -->
@@ -134,7 +134,7 @@
           </div>
           <div class="checks-row">
             <label class="check-label"><input type="checkbox" id="timeline" /> Annual timeline</label>
-            <label class="check-label" style="opacity:0.6;cursor:not-allowed;" title="Hansen GFC validation returns in Phase 2 via a Cloudflare Worker proxy."><input type="checkbox" id="check-acc" disabled /> Verify vs. Hansen (Phase 2)</label>
+            <label class="check-label"><input type="checkbox" id="check-acc" checked /> Verify vs. Hansen</label>
           </div>
           <p class="field-caption">Default: 20 m/px (recommended). Max detail: 10 m/px.</p>
           <button type="button" id="run-btn" class="btn-primary">Run analysis</button>
@@ -264,8 +264,8 @@
             <li><b>F1 Score &amp; IoU:</b> Combined overlap scores (0 = no overlap, 1 = identical).</li>
           </ul>
         </div>
-        <img id="hansen-img" class="result-img" alt="Hansen GFC comparison" />
-        <p class="img-caption">Green = Agreement with Hansen GFC | Red = Flagged only by Sentinel-2 | Blue = Flagged only by Hansen GFC</p>
+        <canvas id="hansen-img" class="result-img" aria-label="Hansen GFC comparison"></canvas>
+        <p class="img-caption" id="hansen-caption">Green = Agreement with Hansen GFC | Red = Flagged only by Sentinel-2 | Blue = Flagged only by Hansen GFC</p>
       </div>
 
       <div class="tab-panel" id="tab-notes">
@@ -303,7 +303,7 @@
         <div class="cm-foot-head">Data and credits</div>
         <a class="cm-link" href="https://www.esa.int/Applications/Observing_the_Earth/Copernicus/Sentinel-2" target="_blank" rel="noopener">Sentinel-2 satellite images (ESA)</a>
         <a class="cm-link" href="https://earth-search.aws.element84.com/v1" target="_blank" rel="noopener">AWS Earth Search / Element 84 (Sentinel-2 COGs)</a>
-        <a class="cm-link" href="https://glad.earthengine.app/view/global-forest-change" target="_blank" rel="noopener">Hansen Global Forest Change (Phase 2)</a>
+        <a class="cm-link" href="https://glad.earthengine.app/view/global-forest-change" target="_blank" rel="noopener">Hansen Global Forest Change (GFC-2025-v1.13)</a>
         <a class="cm-link" href="https://sgveeravalli.com/blog/2025/hasdeoarand/" target="_blank" rel="noopener">Hasdeo Arand PlanetScope comparison and study</a>
       </div>
       <div>
@@ -329,7 +329,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
   <script src="js/geo.js?v=6"></script>
   <script src="js/exports.js?v=6"></script>
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=11"></script>
   <!-- Cloudflare Web Analytics -->
   <script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "23c05d76c97e4675bec8ac857183a3b4"}'></script>
   <!-- End Cloudflare Web Analytics -->
