@@ -163,12 +163,8 @@ function initMap() {
 }
 
 function toggleMapVisibility() {
-  const selected = el("region-preset").value;
-  const isCustom = appConfig.regions[selected] === null;
-  el("map-section").classList.toggle("hidden", !isCustom);
-  if (isCustom) {
-    initMap();
-  }
+  el("map-section").classList.remove("hidden");
+  initMap();
 }
 
 async function fetchJsonWithTimeout(url, timeoutMs = 8000) {
@@ -403,22 +399,8 @@ function gridBoundsWgs84(transform, width, height, crs) {
 }
 
 function ensureResultsMap() {
-  if (resultsMap) return resultsMap;
-  const [w, s, e, n] = currentBbox;
-  resultsMap = L.map("results-map", { center: [(s + n) / 2, (w + e) / 2], zoom: 11 });
-  const esriSat = L.tileLayer(
-    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    { attribution: "Tiles &copy; Esri" }
-  ).addTo(resultsMap);
-  const osmStreets = L.tileLayer(
-    "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-    { attribution: "&copy; OpenStreetMap contributors" }
-  );
-  L.control.layers(
-    { "Esri Satellite": esriSat, "OpenStreetMap Streets": osmStreets },
-    {},
-    { collapsed: true }
-  ).addTo(resultsMap);
+  initMap();
+  resultsMap = map;
   return resultsMap;
 }
 
@@ -618,9 +600,11 @@ function renderKeyFindings(r) {
 
   const agreedPct = r.confidence?.reference_agreement?.agreed_pct_of_detected;
   const agreedHa = r.confidence?.reference_agreement?.agreed_ha;
+  const hansenMatchEl = el("m-hansen-match");
   let sentence2;
   const hansenHighlight = el("hansen-highlight");
   if (typeof agreedPct === "number" && r.hansen_ver) {
+    if (hansenMatchEl) hansenMatchEl.textContent = `${agreedPct}%`;
     sentence2 =
       `That spans ${f.disturbance_patches_count.toLocaleString()} disturbance patches, with ` +
       `${agreedPct}% overlapping Hansen global reference data.`;
@@ -628,6 +612,7 @@ function renderKeyFindings(r) {
     hansenHighlight.textContent = `${haNote}${r.hansen_ver} (through ${r.last_year}) | Open Hansen GFC Validation tab for agreement map and scorecard`;
     hansenHighlight.classList.remove("hidden");
   } else {
+    if (hansenMatchEl) hansenMatchEl.textContent = "N/A";
     sentence2 =
       `That spans ${f.disturbance_patches_count.toLocaleString()} disturbance patches ` +
       `(${f.percent_canopy_loss_detected}% of the baseline canopy).`;
@@ -790,12 +775,25 @@ function renderResults(r) {
   }
 
   populateResultMapOverlays(r);
+  window.dispatchEvent(
+    new CustomEvent("ds:results-ready", {
+      detail: {
+        baseline: f.baseline_canopy_ha,
+        loss: f.canopy_loss_detected_ha,
+        pct: f.percent_canopy_loss_detected,
+        patches: f.disturbance_patches_count,
+        co2: f.potential_co2_equiv_tonnes,
+        hansenMatch: r.confidence?.reference_agreement?.agreed_pct_of_detected ?? null,
+      },
+    })
+  );
 }
 
 function setRunningState(running) {
   const btn = el("run-btn");
   const cancelBtn = el("cancel-btn");
   btn.disabled = running;
+  btn.classList.toggle("is-scanning", running);
   btn.textContent = running ? "Running analysis..." : "Run analysis";
   if (cancelBtn) {
     cancelBtn.classList.toggle("hidden", !running);
@@ -805,6 +803,7 @@ function setRunningState(running) {
   el("engine-status").innerHTML = running
     ? "<i></i> PROCESSING IN BROWSER WORKER"
     : "<i></i> ANALYSIS ENGINE READY";
+  window.dispatchEvent(new CustomEvent("ds:scan-state", { detail: { running } }));
 }
 
 function cancelAnalysis() {
@@ -1061,13 +1060,14 @@ function init() {
       document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
       btn.classList.add("active");
       el(`tab-${btn.dataset.tab}`).classList.add("active");
-      if (btn.dataset.tab === "map" && resultsMap) {
+      if (btn.dataset.tab === "map" && map) {
+        el("workspace").scrollIntoView({ behavior: "smooth" });
         setTimeout(() => {
-          resultsMap.invalidateSize();
+          map.invalidateSize();
           if (resultsBoundsRect) {
-            resultsMap.fitBounds(resultsBoundsRect.getBounds(), { padding: [20, 20] });
+            map.fitBounds(resultsBoundsRect.getBounds(), { padding: [20, 20] });
           }
-        }, 60);
+        }, 250);
       }
     });
   });
@@ -1177,7 +1177,14 @@ function init() {
   if (isTouchMobileViewport()) {
     el("res").value = "40";
   }
+  initMap();
   syncInputsFromBbox();
+  setTimeout(() => { if (map) map.invalidateSize(); }, 250);
+  let mapResizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(mapResizeTimer);
+    mapResizeTimer = setTimeout(() => { if (map) map.invalidateSize(); }, 150);
+  }, { passive: true });
 }
 
 init();
