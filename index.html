@@ -21,7 +21,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=17" />
 </head>
 <body>
   <!-- HERO -->
@@ -57,7 +57,7 @@
     </div>
     <div class="cm-facts">
       <div class="cm-fact"><b>HIGH-RESOLUTION IMAGERY</b><span>Cloud-masked Sentinel-2 satellite composites sharp down to 10 metres</span></div>
-      <div class="cm-fact"><b>VERIFIED RESULTS</b><span>Strict and buffered accuracy checks against UMD Hansen reference data</span></div>
+      <div class="cm-fact"><b>REFERENCE DATA VALIDATION</b><span>Strict and buffered accuracy checks against UMD Hansen reference data</span></div>
       <div class="cm-fact"><b>OPEN GIS EXPORTS</b><span>Analyze any custom map area and download GeoJSON polygons, CSV metrics, and PNGs</span></div>
     </div>
   </header>
@@ -149,7 +149,10 @@
             <label class="check-label"><input type="checkbox" id="check-acc" checked /> Verify vs. Hansen</label>
           </div>
           <p class="field-caption" id="res-caption">Default: 20 m/px (recommended). Max detail: 10 m/px.</p>
-          <button type="button" id="run-btn" class="btn-primary">Run analysis</button>
+          <div class="action-row">
+            <button type="button" id="run-btn" class="btn-primary">Run analysis</button>
+            <button type="button" id="cancel-btn" class="btn-secondary hidden">Cancel</button>
+          </div>
         </div>
       </div>
     </section>
@@ -221,6 +224,11 @@
         <p id="summary-text"></p>
         <p id="ai-briefing-text" class="field-caption hidden"></p>
       </div>
+
+      <section class="analysis-info-card hidden" id="analysis-info-card" aria-label="Analysis Information">
+        <div class="p-label">Analysis Information</div>
+        <dl class="info-meta-grid" id="analysis-info-grid"></dl>
+      </section>
 
       <!-- TABS -->
       <div class="tabs-bar" id="tabs-bar">
@@ -345,9 +353,9 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script src="js/geo.js?v=16"></script>
-  <script src="js/exports.js?v=6"></script>
-  <script src="app.js?v=16"></script>
+  <script src="js/geo.js?v=17"></script>
+  <script src="js/exports.js?v=17"></script>
+  <script src="app.js?v=17"></script>
   <!-- Cloudflare Web Analytics -->
   <script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "23c05d76c97e4675bec8ac857183a3b4"}'></script>
   <!-- End Cloudflare Web Analytics -->

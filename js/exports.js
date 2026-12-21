@@ -25,6 +25,30 @@
       rows.push(["baseline_scenes", String(r.scenes[0])]);
       rows.push(["target_scenes", String(r.scenes[1])]);
     }
+    const info = r?.analysis_info;
+    if (info && typeof info === "object") {
+      rows.push(["month_range", `${info.months_label} (${info.month_start}-${info.month_end})`]);
+      rows.push(["resolution_m", String(info.resolution_m)]);
+      rows.push(["device_mode", String(info.device_mode)]);
+      rows.push(["cloud_masking", String(info.cloud_masking)]);
+      rows.push(["cloud_relaxation_status", String(info.cloud_relaxation_status)]);
+      rows.push(["mgrs_tiles", Array.isArray(info.mgrs_tiles) ? info.mgrs_tiles.join("; ") : ""]);
+      if (info.baseline) {
+        rows.push(["baseline_scenes_discovered", String(info.baseline.discovered)]);
+        rows.push(["baseline_scenes_selected", String(info.baseline.selected)]);
+        rows.push(["baseline_date_range", String(info.baseline.date_range)]);
+        rows.push(["baseline_dates", Array.isArray(info.baseline.dates) ? info.baseline.dates.join("; ") : ""]);
+        rows.push(["baseline_avg_cloud_cover_pct", info.baseline.avg_cloud_cover_pct == null ? "N/A" : String(info.baseline.avg_cloud_cover_pct)]);
+      }
+      if (info.target) {
+        rows.push(["target_scenes_discovered", String(info.target.discovered)]);
+        rows.push(["target_scenes_selected", String(info.target.selected)]);
+        rows.push(["target_date_range", String(info.target.date_range)]);
+        rows.push(["target_dates", Array.isArray(info.target.dates) ? info.target.dates.join("; ") : ""]);
+        rows.push(["target_avg_cloud_cover_pct", info.target.avg_cloud_cover_pct == null ? "N/A" : String(info.target.avg_cloud_cover_pct)]);
+      }
+      rows.push(["hansen_dataset", String(info.hansen_dataset)]);
+    }
     if (r?.acc) {
       for (const mode of ["strict", "buffered"]) {
         const block = r.acc[mode];
@@ -50,6 +74,37 @@
     ];
     for (const [k, v] of Object.entries(f)) {
       lines.push(`- **${k}**: ${v}`);
+    }
+
+    const info = r.analysis_info;
+    if (info && typeof info === "object") {
+      const bCloud = info.baseline?.avg_cloud_cover_pct == null ? "N/A" : `${info.baseline.avg_cloud_cover_pct}%`;
+      const tCloud = info.target?.avg_cloud_cover_pct == null ? "N/A" : `${info.target.avg_cloud_cover_pct}%`;
+      const bDates = Array.isArray(info.baseline?.dates) && info.baseline.dates.length > 0
+        ? info.baseline.dates.join(", ")
+        : "N/A";
+      const tDates = Array.isArray(info.target?.dates) && info.target.dates.length > 0
+        ? info.target.dates.join(", ")
+        : "N/A";
+      const tiles = Array.isArray(info.mgrs_tiles) && info.mgrs_tiles.length > 0
+        ? info.mgrs_tiles.join(", ")
+        : "N/A";
+      lines.push(
+        "",
+        "## Analysis Information",
+        "",
+        `- **Years compared**: ${info.baseline_year} vs ${info.target_year}`,
+        `- **Seasonal window**: ${info.months_label} (months ${info.month_start}-${info.month_end})`,
+        `- **Resolution**: ${info.resolution_m} m/px (${info.device_mode} mode)`,
+        `- **Baseline scenes**: ${info.baseline?.selected ?? "N/A"} selected / ${info.baseline?.discovered ?? "N/A"} discovered (avg cloud: ${bCloud})`,
+        `- **Baseline acquisition dates**: ${info.baseline?.date_range ?? "N/A"} (${bDates})`,
+        `- **Target scenes**: ${info.target?.selected ?? "N/A"} selected / ${info.target?.discovered ?? "N/A"} discovered (avg cloud: ${tCloud})`,
+        `- **Target acquisition dates**: ${info.target?.date_range ?? "N/A"} (${tDates})`,
+        `- **MGRS tile IDs**: ${tiles}`,
+        `- **Cloud masking**: ${info.cloud_masking}`,
+        `- **Cloud filter status**: ${info.cloud_relaxation_status}`,
+        `- **Reference dataset**: ${info.hansen_dataset}`
+      );
     }
 
     if (r.acc) {
@@ -187,7 +242,7 @@
     return out;
   }
 
-  function maskToGeoJson(lossMask, width, height, transform, crs, haPx) {
+  function maskToGeoJson(lossMask, width, height, transform, crs, haPx, analysisInfo = null) {
     const stride = width + 1;
     const outgoing = new Map(); // vertexKey -> array of { x, y, dir, used }
 
@@ -312,7 +367,11 @@
       };
     });
 
-    return JSON.stringify({ type: "FeatureCollection", features }, null, 2);
+    const fc = { type: "FeatureCollection", features };
+    if (analysisInfo && typeof analysisInfo === "object") {
+      fc.metadata = analysisInfo;
+    }
+    return JSON.stringify(fc, null, 2);
   }
 
   const ExportUtils = {

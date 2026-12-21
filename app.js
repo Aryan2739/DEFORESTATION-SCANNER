@@ -34,6 +34,9 @@ let analysisWorker = null;
 let activeRequestId = 0;
 let deviceProfile = null;
 let limitsUnlocked = false;
+let forcedConstrained = false;
+let cancelFallbackTimer = null;
+let activeRunMode = "standard";
 
 const CONSTRAINED_LIMITS = {
   mode: "constrained",
@@ -94,6 +97,9 @@ function detectDeviceProfile() {
 }
 
 function getEffectiveProfile() {
+  if (forcedConstrained) {
+    return { ...CONSTRAINED_LIMITS, reasons: ["memory recovery"] };
+  }
   if (!deviceProfile || limitsUnlocked) return { ...STANDARD_LIMITS };
   return deviceProfile;
 }
@@ -322,11 +328,90 @@ async function handleSearch() {
   }
 }
 
-function showStatus(msg, isError = false) {
+function isMemoryErrorMessage(msg) {
+  return /out of memory|\boom\b|allocation failed|could not allocate|array buffer|invalid typed array length|rangeerror|memory/i.test(
+    String(msg || "")
+  );
+}
+
+function clearCancelTimer() {
+  if (cancelFallbackTimer) {
+    clearTimeout(cancelFallbackTimer);
+    cancelFallbackTimer = null;
+  }
+}
+
+function showStatus(msg, isError = false, options = null) {
   const box = el("status-box");
   box.textContent = msg;
   box.classList.remove("hidden", "error");
   if (isError) box.classList.add("error");
+
+  if (options && options.offerConstrainedRetry) {
+    const actions = document.createElement("div");
+    actions.className = "status-actions";
+    const retryBtn = document.createElement("button");
+    retryBtn.type = "button";
+    retryBtn.className = "btn-secondary btn-sm";
+    retryBtn.textContent = "Retry in Constrained (40 m) mode";
+    retryBtn.addEventListener("click", () => {
+      forcedConstrained = true;
+      limitsUnlocked = false;
+      applyDeviceProfileUI();
+      runAnalysis();
+    });
+    actions.appendChild(retryBtn);
+    box.appendChild(actions);
+  }
+}
+
+function renderAnalysisInfo(info) {
+  const card = el("analysis-info-card");
+  const grid = el("analysis-info-grid");
+  if (!info || typeof info !== "object") {
+    card.classList.add("hidden");
+    grid.innerHTML = "";
+    return;
+  }
+
+  const formatSceneStats = (block) => {
+    if (!block) return "N/A";
+    const cloud = block.avg_cloud_cover_pct == null ? "N/A" : `${block.avg_cloud_cover_pct}%`;
+    return `${block.selected} selected / ${block.discovered} discovered (avg cloud ${cloud})`;
+  };
+  const formatDates = (block) => {
+    if (!block || !Array.isArray(block.dates) || block.dates.length === 0) return "N/A";
+    if (block.dates.length <= 6) return block.dates.join(", ");
+    return `${block.date_range} (${block.dates.length} dates)`;
+  };
+
+  const rows = [
+    ["Years compared", `${info.baseline_year} vs ${info.target_year}`],
+    ["Seasonal window", `${info.months_label} (months ${info.month_start}-${info.month_end})`],
+    ["Resolution & mode", `${info.resolution_m} m/px (${info.device_mode})`],
+    ["Baseline scenes", formatSceneStats(info.baseline)],
+    ["Baseline dates", formatDates(info.baseline)],
+    ["Target scenes", formatSceneStats(info.target)],
+    ["Target dates", formatDates(info.target)],
+    ["MGRS tile IDs", Array.isArray(info.mgrs_tiles) && info.mgrs_tiles.length > 0 ? info.mgrs_tiles.join(", ") : "N/A"],
+    ["Cloud masking", `${info.cloud_masking}`],
+    ["Cloud filter status", `${info.cloud_relaxation_status}`],
+    ["Reference dataset", `${info.hansen_dataset}`],
+  ];
+
+  grid.innerHTML = "";
+  for (const [label, value] of rows) {
+    const wrap = document.createElement("div");
+    wrap.className = "info-meta-item";
+    const dt = document.createElement("dt");
+    dt.textContent = label;
+    const dd = document.createElement("dd");
+    dd.textContent = value;
+    wrap.appendChild(dt);
+    wrap.appendChild(dd);
+    grid.appendChild(wrap);
+  }
+  card.classList.remove("hidden");
 }
 
 function drawRgbaToCanvas(canvas, width, height, rgba) {
@@ -365,6 +450,7 @@ function renderResults(r) {
 
   el("summary-text").textContent = r.summary;
   el("ai-briefing-text").classList.add("hidden");
+  renderAnalysisInfo(r.analysis_info);
 
   const [yBefore, yAfter] = r.years;
   drawRgbaToCanvas(el("overlay-img"), r.width, r.height, r.overlayRgba);
@@ -448,16 +534,51 @@ function renderResults(r) {
 
 function setRunningState(running) {
   const btn = el("run-btn");
+  const cancelBtn = el("cancel-btn");
   btn.disabled = running;
   btn.textContent = running ? "Running analysis..." : "Run analysis";
+  if (cancelBtn) {
+    cancelBtn.classList.toggle("hidden", !running);
+    cancelBtn.disabled = false;
+    cancelBtn.textContent = "Cancel";
+  }
   el("engine-status").innerHTML = running
     ? "<i></i> PROCESSING IN BROWSER WORKER"
     : "<i></i> ANALYSIS ENGINE READY";
 }
 
+function cancelAnalysis() {
+  if (!analysisWorker) {
+    clearCancelTimer();
+    setRunningState(false);
+    showStatus("Analysis cancelled.");
+    return;
+  }
+  const reqId = activeRequestId;
+  const cancelBtn = el("cancel-btn");
+  if (cancelBtn) {
+    cancelBtn.disabled = true;
+    cancelBtn.textContent = "Cancelling...";
+  }
+  showStatus("Cancelling in-flight requests...");
+  analysisWorker.postMessage({ type: "cancel", requestId: reqId });
+
+  clearCancelTimer();
+  cancelFallbackTimer = setTimeout(() => {
+    cancelFallbackTimer = null;
+    if (analysisWorker) {
+      analysisWorker.terminate();
+      analysisWorker = null;
+    }
+    activeRequestId += 1;
+    setRunningState(false);
+    showStatus("Analysis cancelled.");
+  }, 2500);
+}
+
 function ensureWorker() {
   if (analysisWorker) return analysisWorker;
-  analysisWorker = new Worker("./js/worker.js?v=16");
+  analysisWorker = new Worker("./js/worker.js?v=17");
 
   analysisWorker.onmessage = (ev) => {
     const msg = ev.data;
@@ -467,7 +588,15 @@ function ensureWorker() {
       showStatus(msg.message);
       return;
     }
+    if (msg.type === "cancelled") {
+      clearCancelTimer();
+      activeRequestId += 1;
+      setRunningState(false);
+      showStatus("Analysis cancelled.");
+      return;
+    }
     if (msg.type === "done") {
+      clearCancelTimer();
       el("status-box").classList.add("hidden");
       renderResults(msg.result);
       setRunningState(false);
@@ -475,17 +604,30 @@ function ensureWorker() {
       return;
     }
     if (msg.type === "error") {
-      showStatus(msg.error || "Analysis failed.", true);
+      clearCancelTimer();
+      const errMsg = msg.error || "Analysis failed.";
+      const offerRetry = activeRunMode === "standard" && isMemoryErrorMessage(errMsg);
+      const displayMsg = offerRetry
+        ? `${errMsg} You can retry using Constrained (40 m) mode to reduce browser memory usage.`
+        : errMsg;
+      showStatus(displayMsg, true, { offerConstrainedRetry: offerRetry });
       setRunningState(false);
     }
   };
 
   analysisWorker.onerror = (err) => {
+    clearCancelTimer();
     console.error("Worker error:", err);
+    const offerRetry = activeRunMode === "standard";
+    const baseMsg = `Browser satellite worker terminated unexpectedly (${err?.message || "possible out-of-memory error"}).`;
     showStatus(
-      `Browser satellite worker failed (${err?.message || "unexpected error"}). Please retry.`,
-      true
+      offerRetry
+        ? `${baseMsg} Retry in Constrained (40 m) mode to lower peak memory usage.`
+        : `${baseMsg} Please retry with a smaller area.`,
+      true,
+      { offerConstrainedRetry: offerRetry }
     );
+    activeRequestId += 1;
     setRunningState(false);
     if (analysisWorker) {
       analysisWorker.terminate();
@@ -498,6 +640,7 @@ function ensureWorker() {
 
 function runAnalysis() {
   const effectiveProfile = getEffectiveProfile();
+  activeRunMode = effectiveProfile.mode;
   const payload = {
     type: "analyze",
     requestId: ++activeRequestId,
@@ -534,13 +677,15 @@ function runAnalysis() {
   }
 
   setRunningState(true);
-  showStatus("Starting client-side Sentinel-2 L2A worker (AWS Earth Search)... This runs entirely in your browser.");
+  showStatus("Starting client-side Sentinel-2 L2A worker (AWS Earth Search)... Processing runs locally in your browser.");
 
   try {
     const worker = ensureWorker();
     worker.postMessage(payload);
   } catch (err) {
-    showStatus(`Could not start browser worker (${err?.message || "unsupported"}).`, true);
+    clearCancelTimer();
+    const errMsg = `Could not start browser worker (${err?.message || "unsupported"}).`;
+    showStatus(errMsg, true, { offerConstrainedRetry: activeRunMode === "standard" && isMemoryErrorMessage(errMsg) });
     setRunningState(false);
   }
 }
@@ -644,6 +789,7 @@ function init() {
   });
 
   el("run-btn").addEventListener("click", runAnalysis);
+  el("cancel-btn").addEventListener("click", cancelAnalysis);
 
   // Tabs
   document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -688,7 +834,8 @@ function init() {
       lastResult.height,
       lastResult.transform,
       lastResult.crs,
-      lastResult.haPx
+      lastResult.haPx,
+      lastResult.analysis_info
     );
     downloadBlob(geojson, "canopy_loss_detected.geojson", "application/geo+json");
   });
@@ -719,6 +866,7 @@ function init() {
 
   el("unlock-limits-link").addEventListener("click", (e) => {
     e.preventDefault();
+    forcedConstrained = false;
     limitsUnlocked = true;
     applyDeviceProfileUI();
     el("res").value = "20";

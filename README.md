@@ -9,7 +9,7 @@
 
 **Live Website:** [https://deforestation-scanner.tech/](https://deforestation-scanner.tech/)
 
-A 100% client-side geospatial web app that detects multi-spectral **canopy loss** directly in your browser using cloud-masked **Sentinel-2 L2A** composites from AWS Earth Search and validates detections against **Hansen Global Forest Change (GFC-2025-v1.13, 2000-2025)**. Hosted on Cloudflare Pages with zero server-side processing or RAM limits.
+A browser-based geospatial platform for multi-spectral **canopy loss** detection. All Sentinel-2 L2A raster processing runs locally inside a browser Web Worker, paired with a lightweight Cloudflare Pages Function (`/api/hansen`) that streams **Hansen Global Forest Change (GFC-2025-v1.13, 2000-2025)** reference data for accuracy validation.
 
 ## Demo
 
@@ -17,15 +17,32 @@ https://github.com/user-attachments/assets/955a35ae-c6b4-4461-975d-a117baf05df5
 
 ## Architecture
 
-- **Static frontend (Cloudflare Pages):** `index.html`, `styles.css`, and `app.js` run directly from the repository root with Leaflet map drawing, before/after swipe comparisons, Chart.js annual timelines, and client-side Blob exports (PNG, CSV, GeoJSON, Markdown).
-- **Web Worker processing (`js/worker.js`):** All satellite I/O and raster math run off the main thread using `geotiff@3.0.5` HTTP Range Requests. Only the intersecting bounding-box windows are fetched.
+- **Static frontend (Cloudflare Pages):** `index.html`, `styles.css`, and `app.js` run directly from the repository root with Leaflet map drawing, before/after swipe comparisons, an Analysis Information metadata panel, Chart.js annual timelines, and client-side Blob exports (PNG, CSV, GeoJSON with top-level `metadata`, and Markdown).
+- **Local Web Worker processing (`js/worker.js`):** All satellite I/O and raster math run off the main thread using `geotiff@3.0.5` HTTP Range Requests. Only the intersecting bounding-box windows are fetched.
+  - **Cancellation and memory cleanup:** An `AbortController` propagates cancel clicks to in-flight STAC, Sentinel-2 COG, and Hansen requests without reloading the page. Temporary typed arrays are released and GeoTIFF handles are closed after compositing, with proactive LRU cache eviction before new raster allocations.
+  - **Worker crash and OOM recovery:** If the Web Worker encounters a memory error or terminates unexpectedly in Standard mode, the UI offers a one-click option to retry in Constrained (`40 m`) mode.
 - **Sentinel-2 Earth Search STAC (`sentinel-2-l2a`):**
   - Unmodified `assets.visual` (`TCI.tif`) imagery is used for natural true-color display with no artificial stretch, gamma curve, or SCL holes.
   - Spectral bands (`green`, `red`, `nir`, `swir22`) and `scl` (masking `BAD_SCL` classes `[0, 1, 3, 6, 8, 9, 10, 11]`) drive median compositing, `NDVI`, `NBR`, `NDWI`, canopy loss thresholds, and morphological filtering (3x3 opening and 2x2 closing).
   - Runs a parallel STAC pre-flight across all requested years before downloading any GeoTIFF pixels, automatically relaxing tile cloud filters up to 50% when needed, failing fast if start or end years are unavailable, and skipping missing intermediate timeline years with a warning.
   - Loads scenes with a bounded parallel concurrency pool (`3` scenes in parallel on standard devices, `1` on constrained devices) plus an LRU composite cache (`4` composites standard, `2` constrained).
-- **Hansen GFC byte-range proxy (`functions/api/hansen.js`):** A lightweight Cloudflare Pages Function at `/api/hansen?file=<filename>` strictly whitelists official `Hansen_GFC-20xx-v1.x_(lossyear|treecover2000)_*.tif` tiles and streams upstream HTTP Range responses from Google Cloud Public Datasets (`GFC-2025-v1.13`, with fallback to `GFC-2024-v1.12` and `GFC-2023-v1.11`). The worker uses `BlockedSource` coalescing (`128 KB` blocks; cache size `256` standard, `32` constrained) to compute Strict and Buffered Precision, Recall, F1, and IoU scores. Buffered Recall compares strict Hansen `[y1+1, y2]` loss against a 3x3-dilated prediction so scans are not penalized for future-year clearings.
+  - Returns full acquisition metadata for every run: baseline and target years, month range, resolution, scenes discovered vs. selected, acquisition dates, average cloud cover %, MGRS tile IDs, cloud-masking and relaxation status, and exact Hansen dataset version used.
+- **Hansen GFC byte-range proxy (`functions/api/hansen.js`):** A lightweight, hardened Cloudflare Pages Function at `/api/hansen?file=<filename>` that:
+  - Whitelists only official `Hansen_GFC-20xx-v1.x_(lossyear|treecover2000)_*.tif` filenames.
+  - Restricts `Access-Control-Allow-Origin` dynamically (with `Vary: Origin`) to `https://deforestation-scanner.tech`, `https://www.deforestation-scanner.tech`, `https://deforestation-scanner.pages.dev`, `https://*.deforestation-scanner.pages.dev` preview deployments, and `http://127.0.0.1:*` / `http://localhost:*`.
+  - Validates `Range` headers strictly against `^bytes=\d+-\d*$` (returning `400` on invalid syntax or reversed ranges).
+  - Enforces a 15-second upstream fetch timeout (`AbortSignal.timeout(15000)`).
+  - Streams upstream byte-range responses from Google Cloud Public Datasets (`GFC-2025-v1.13`, fallback `GFC-2024-v1.12` and `GFC-2023-v1.11`) without server-side buffering, applying `Cache-Control: public, max-age=86400` only to `200`/`206` responses and `no-store` to errors.
+  - Pairs with `BlockedSource` coalescing (`128 KB` blocks; cache size `256` standard, `32` constrained) to compute Strict and Buffered Precision, Recall, F1, and IoU scores. Buffered Recall compares strict Hansen `[y1+1, y2]` loss against a 3x3-dilated prediction so scans are not penalized for future-year clearings.
 - **Geocoding:** Browser-side place search queries Photon (Komoot) with Open-Meteo Geocoding fallback.
+
+## External Services and Data Sent
+
+No personal data or analysis outputs are stored on a project backend. Depending on what you run, the browser sends:
+
+- **AWS Earth Search (Element 84):** selected bounding-box coordinates, date window, and cloud filter for Sentinel-2 L2A STAC search and COG byte-range reads.
+- **Cloudflare Pages Function (`/api/hansen`) and Google Cloud Public Datasets:** when Hansen validation is checked, the 10x10-degree Hansen tile filename(s) derived from your bounding box and HTTP byte-range headers.
+- **Photon (Komoot) / Open-Meteo Geocoding:** place-name query text only when you use the location search box.
 
 ## Adaptive Device Limits
 
@@ -39,17 +56,17 @@ On page load, `detectDeviceProfile()` synchronously reads `navigator.deviceMemor
 | Preset | Area (approx.) | Default Window |
 | --- | --- | --- |
 | Hasdeo Arand PEKB Mine, India | 46.9 km2 | 2017 to 2024 (OCT-DEC) |
-| Rondonia: Amazon Arc, Brazil | 120.9 km2 | 2017 to 2024 (JAN-DEC) |
+| Rondônia: Amazon Arc, Brazil | 120.9 km2 | 2017 to 2024 (JAN-DEC) |
 | East Kalimantan: Borneo, Indonesia | 123.1 km2 | 2017 to 2024 (JAN-DEC) |
 | Chandrapur: Tadoba Buffer, India | 166.7 km2 | 2017 to 2024 (OCT-DEC) |
 
 ## Project Structure
 
-- `index.html`, `styles.css`, `app.js`: Main UI, Leaflet map, Adaptive Device Limits, and download handlers.
-- `js/worker.js`: Web Worker for STAC pre-flight, parallel COG loading, composite building, canopy loss detection, and Hansen GFC validation.
+- `index.html`, `styles.css`, `app.js`: Main UI, Leaflet map, cancellation and worker recovery, Analysis Information panel, Adaptive Device Limits, and download handlers.
+- `js/worker.js`: Web Worker for abortable STAC pre-flight, parallel COG loading, handle/memory cleanup, composite building, canopy loss detection, acquisition metadata, and Hansen GFC validation.
 - `js/geo.js`: Pure-JS WGS84/UTM projection math, area calculation, coordinate parsing, and parameter validation (`CONSTRAINED_MAX_AREA_KM2 = 200`).
-- `js/exports.js`: Client-side GeoJSON polygonization, CSV telemetry, and Markdown report generators.
-- `functions/api/hansen.js`: Cloudflare Pages Function streaming byte-range proxy for `/api/hansen`.
+- `js/exports.js`: Client-side GeoJSON polygonization (with top-level `metadata`), CSV telemetry, and Markdown report generators including Analysis Information.
+- `functions/api/hansen.js`: Hardened Cloudflare Pages Function streaming byte-range proxy for `/api/hansen`.
 - `.nojekyll`: Disables Jekyll processing for static hosting.
 - Legacy files (`server.py`, `analysis.py`, `exports.py`, `test_analysis.py`, `Dockerfile`, `requirements.txt`): Retained in the repo from the earlier Python/FastAPI backend and no longer used in production.
 

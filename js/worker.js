@@ -2,7 +2,7 @@
 "use strict";
 
 importScripts("https://cdn.jsdelivr.net/npm/geotiff@3.0.5/dist-browser/geotiff.js");
-importScripts("./geo.js?v=16");
+importScripts("./geo.js?v=17");
 
 const STAC_SEARCH_URL = "https://earth-search.aws.element84.com/v1/search";
 const BAD_SCL = new Uint8Array(256);
@@ -15,8 +15,78 @@ const HANSEN_VERSIONS = ["GFC-2025-v1.13", "GFC-2024-v1.12", "GFC-2023-v1.11"];
 const DEFAULT_COMPOSITE_CACHE_LIMIT = 4;
 const DEFAULT_SCENE_CONCURRENCY = 3;
 const DEFAULT_HANSEN_CACHE_SIZE = 256;
+const MONTH_LABELS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 let compositeCacheLimit = DEFAULT_COMPOSITE_CACHE_LIMIT;
 const compositeCache = new Map();
+let activeAbortController = null;
+let activeWorkerRequestId = null;
+
+function makeAbortError(message = "Analysis cancelled by user.") {
+  const err = new Error(message);
+  err.name = "AbortError";
+  return err;
+}
+
+function isAbortError(err, signal) {
+  return Boolean(signal?.aborted || err?.name === "AbortError");
+}
+
+function throwIfAborted(signal) {
+  if (signal?.aborted) throw makeAbortError();
+}
+
+function combineSignals(sigA, sigB) {
+  if (!sigA) return { signal: sigB, cleanup: () => {} };
+  if (!sigB) return { signal: sigA, cleanup: () => {} };
+  const ctrl = new AbortController();
+  const onAbort = () => ctrl.abort();
+  if (sigA.aborted || sigB.aborted) {
+    ctrl.abort();
+    return { signal: ctrl.signal, cleanup: () => {} };
+  }
+  sigA.addEventListener("abort", onAbort, { once: true });
+  sigB.addEventListener("abort", onAbort, { once: true });
+  return {
+    signal: ctrl.signal,
+    cleanup: () => {
+      sigA.removeEventListener("abort", onAbort);
+      sigB.removeEventListener("abort", onAbort);
+    },
+  };
+}
+
+function abortableDelay(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(makeAbortError());
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    function onAbort() {
+      clearTimeout(timer);
+      reject(makeAbortError());
+    }
+    if (signal) signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function closeGeoTiff(tiff) {
+  if (tiff && typeof tiff.close === "function") {
+    try {
+      tiff.close();
+    } catch {
+      // Ignore close errors on already-released handles
+    }
+  }
+}
+
+function ensureCacheRoom(key) {
+  if (compositeCache.has(key)) return;
+  while (compositeCache.size >= compositeCacheLimit) {
+    const oldestKey = compositeCache.keys().next().value;
+    compositeCache.delete(oldestKey);
+  }
+}
 
 function postProgress(requestId, message) {
   self.postMessage({ type: "progress", requestId, message });
@@ -143,7 +213,7 @@ function getItemEpsg(item) {
   return null;
 }
 
-async function searchStacItems(bbox, year, m1, m2, maxCloud) {
+async function searchStacItems(bbox, year, m1, m2, maxCloud, signal) {
   const lastDay = GeoUtils.lastDayOfMonth(year, m2);
   const startDt = `${year}-${String(m1).padStart(2, "0")}-01T00:00:00Z`;
   const endDt = `${year}-${String(m2).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}T23:59:59Z`;
@@ -164,10 +234,12 @@ async function searchStacItems(bbox, year, m1, m2, maxCloud) {
   let body = baseBody;
 
   for (let page = 0; page < 3; page++) {
+    throwIfAborted(signal);
     const resp = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal,
     });
     if (!resp.ok) {
       throw new Error(`STAC catalog returned HTTP ${resp.status} for ${year}.`);
@@ -190,7 +262,7 @@ async function searchStacItems(bbox, year, m1, m2, maxCloud) {
   return allFeatures;
 }
 
-function createDiagnosticClient(url, stepLabel) {
+function createDiagnosticClient(url, stepLabel, runSignal) {
   const client = {
     url,
     lastError: null,
@@ -201,18 +273,25 @@ function createDiagnosticClient(url, stepLabel) {
       const maxAttempts = 2;
 
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        throwIfAborted(runSignal);
+        const combined = combineSignals(runSignal, signal);
         let resp;
         try {
-          resp = await fetch(url, { headers: hdrs, signal });
+          resp = await fetch(url, { headers: hdrs, signal: combined.signal });
         } catch (err) {
+          combined.cleanup();
+          if (isAbortError(err, runSignal)) {
+            throw makeAbortError();
+          }
           const msg = `${stepLabel}: network error (${err?.message || err}) on ${url}${rangeNote}`;
           client.lastError = msg;
           if (attempt < maxAttempts && !signal?.aborted) {
-            await new Promise((r) => setTimeout(r, 350));
+            await abortableDelay(350, runSignal);
             continue;
           }
           throw new Error(msg);
         }
+        combined.cleanup();
 
         if (resp.status >= 200 && resp.status <= 299) {
           return {
@@ -226,8 +305,8 @@ function createDiagnosticClient(url, stepLabel) {
         const msg = `${stepLabel}: HTTP ${resp.status} ${resp.statusText || "Error"} on ${url}${rangeNote}`;
         client.lastError = msg;
         const retryable = resp.status === 429 || resp.status >= 500;
-        if (retryable && attempt < maxAttempts && !signal?.aborted) {
-          await new Promise((r) => setTimeout(r, 350));
+        if (retryable && attempt < maxAttempts && !signal?.aborted && !runSignal?.aborted) {
+          await abortableDelay(350, runSignal);
           continue;
         }
         return {
@@ -242,18 +321,19 @@ function createDiagnosticClient(url, stepLabel) {
   return client;
 }
 
-function formatTiffError(stepLabel, url, client, err) {
+function formatTiffError(stepLabel, url, client, err, signal) {
+  if (isAbortError(err, signal)) return makeAbortError();
   if (client?.lastError) return new Error(client.lastError);
   const msg = String(err?.message || err || "Unknown GeoTIFF error");
   if (msg.includes(url)) return new Error(msg);
   return new Error(`${stepLabel}: ${msg} on ${url}`);
 }
 
-async function openBestOverview(url, targetRes, stepLabel) {
+async function openBestOverview(url, targetRes, stepLabel, signal) {
   // Sentinel-2 COGs are already internally tiled (1024x1024), so omit BlockedSource
   // to avoid cache eviction / AggregateError masking while preserving exact HTTP errors.
   const label = stepLabel || "Sentinel-2 COG read";
-  const client = createDiagnosticClient(url, label);
+  const client = createDiagnosticClient(url, label, signal);
   let tiff, count, fullImg, bestImg;
   try {
     tiff = await GeoTIFF.fromCustomClient(client, { allowFullFile: false });
@@ -268,6 +348,7 @@ async function openBestOverview(url, targetRes, stepLabel) {
 
     // Select the coarsest overview whose native resolution is still <= targetRes * 1.05
     for (let i = 1; i < count; i++) {
+      throwIfAborted(signal);
       const img = await tiff.getImage(i);
       const rx = Math.abs(spanX / img.getWidth());
       const ry = Math.abs(spanY / img.getHeight());
@@ -279,6 +360,7 @@ async function openBestOverview(url, targetRes, stepLabel) {
     const imgW = bestImg.getWidth();
     const imgH = bestImg.getHeight();
     return {
+      tiff,
       image: bestImg,
       client,
       url,
@@ -290,7 +372,8 @@ async function openBestOverview(url, targetRes, stepLabel) {
       resY: spanY / imgH,
     };
   } catch (err) {
-    throw formatTiffError(label, url, client, err);
+    closeGeoTiff(tiff);
+    throw formatTiffError(label, url, client, err, signal);
   }
 }
 
@@ -388,7 +471,8 @@ function sampleRgbBilinear(visR, visG, visB, win, srcX, srcY) {
   ];
 }
 
-async function readItemOntoGrid(item, grid, targetCrs, res) {
+async function readItemOntoGrid(item, grid, targetCrs, res, signal) {
+  throwIfAborted(signal);
   const targetUtm = GeoUtils.parseEpsgUtm(targetCrs);
   const itemCrs = getItemEpsg(item) || targetCrs;
   const sameCrs = itemCrs === targetCrs;
@@ -434,31 +518,55 @@ async function readItemOntoGrid(item, grid, targetCrs, res) {
   const loaded = await Promise.all(
     bandAssets.map(async ({ name, asset }) => {
       const stepLabel = `Reading ${item.id} (${name})`;
-      const info = await openBestOverview(asset.href, res, stepLabel);
-      const win = computeSourceWindow(info, queryBounds);
-      if (!win) return { name, empty: true };
+      const info = await openBestOverview(asset.href, res, stepLabel, signal);
       try {
+        const win = computeSourceWindow(info, queryBounds);
+        if (!win) return { name, empty: true };
         if (name === "visual") {
           const rasters = await info.image.readRasters({
             window: [win.x0, win.y0, win.x1, win.y1],
             samples: [0, 1, 2],
+            signal,
           });
-          return { name, empty: false, info, win, r: rasters[0], g: rasters[1], b: rasters[2] };
+          return {
+            name,
+            empty: false,
+            info: { bbox: info.bbox, resX: info.resX, resY: info.resY },
+            win,
+            r: rasters[0],
+            g: rasters[1],
+            b: rasters[2],
+          };
         }
         const rasters = await info.image.readRasters({
           window: [win.x0, win.y0, win.x1, win.y1],
           samples: [0],
+          signal,
         });
         const data = rasters[0];
         const { scale, offset } = name === "scl"
           ? { scale: 1.0, offset: 0.0 }
           : getRawScaleOffset(asset, item);
-        return { name, empty: false, info, win, data, scale, offset };
+        return {
+          name,
+          empty: false,
+          info: { bbox: info.bbox, resX: info.resX, resY: info.resY },
+          win,
+          data,
+          scale,
+          offset,
+        };
       } catch (err) {
-        throw formatTiffError(stepLabel, asset.href, info.client, err);
+        throw formatTiffError(stepLabel, asset.href, info.client, err, signal);
+      } finally {
+        closeGeoTiff(info.tiff);
+        info.tiff = null;
+        info.image = null;
       }
     })
   );
+
+  throwIfAborted(signal);
 
   const byName = {};
   for (const entry of loaded) {
@@ -552,6 +660,10 @@ async function readItemOntoGrid(item, grid, targetCrs, res) {
     }
   }
 
+  // Release temporary COG raster buffers immediately after resampling onto the analysis grid
+  byName.visual = byName.scl = byName.green = byName.red = byName.nir = byName.swir22 = null;
+  loaded.length = 0;
+
   return out;
 }
 
@@ -573,21 +685,21 @@ function medianOfSorted(arr, count) {
   return count % 2 === 1 ? arr[mid] : (arr[mid - 1] + arr[mid]) * 0.5;
 }
 
-async function findStacItemsWithRelax(bbox, year, m1, m2, maxCloud) {
+async function findStacItemsWithRelax(bbox, year, m1, m2, maxCloud, signal) {
   const mm1 = String(m1).padStart(2, "0");
   const mm2 = String(m2).padStart(2, "0");
-  let items = await searchStacItems(bbox, year, m1, m2, maxCloud);
+  let items = await searchStacItems(bbox, year, m1, m2, maxCloud, signal);
   let effectiveCloud = maxCloud;
   let cloudNote = null;
 
   if (items.length === 0 && maxCloud < 50) {
     const relaxedCloud = 50;
-    items = await searchStacItems(bbox, year, m1, m2, relaxedCloud);
+    items = await searchStacItems(bbox, year, m1, m2, relaxedCloud, signal);
     if (items.length > 0) {
       effectiveCloud = relaxedCloud;
       cloudNote =
-        `Cloud filter relaxed for ${year}: no Sentinel-2 scenes had ≤${maxCloud}% tile cloud cover ` +
-        `(months ${mm1}–${mm2}), so the search automatically expanded to ≤${relaxedCloud}% ` +
+        `Cloud filter relaxed for ${year}: no Sentinel-2 scenes had <=${maxCloud}% tile cloud cover ` +
+        `(months ${mm1}-${mm2}), so the search automatically expanded to <=${relaxedCloud}% ` +
         `(clouds are masked per pixel with SCL).`;
     }
   }
@@ -595,7 +707,11 @@ async function findStacItemsWithRelax(bbox, year, m1, m2, maxCloud) {
   return { year, items, effectiveCloud, cloudNote };
 }
 
-async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res, prefetched = null, sceneConcurrency = DEFAULT_SCENE_CONCURRENCY) {
+async function buildComposite(
+  requestId, bbox, year, m1, m2, maxCloud, res,
+  prefetched = null, sceneConcurrency = DEFAULT_SCENE_CONCURRENCY, signal = null
+) {
+  throwIfAborted(signal);
   const key = getCacheKey(bbox, year, m1, m2, maxCloud, res);
   const cached = cacheGet(key);
   if (cached) {
@@ -608,16 +724,16 @@ async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res, pref
   let searchRes = prefetched;
   if (!searchRes) {
     postProgress(requestId, `Searching AWS Earth Search STAC for ${year} Sentinel-2 L2A scenes...`);
-    searchRes = await findStacItemsWithRelax(bbox, year, m1, m2, maxCloud);
+    searchRes = await findStacItemsWithRelax(bbox, year, m1, m2, maxCloud, signal);
   }
   const allItems = searchRes.items;
   const effectiveCloud = searchRes.effectiveCloud;
   const cloudNote = searchRes.cloudNote;
 
   if (allItems.length === 0) {
-    const triedNote = maxCloud < 50 ? ` (even after relaxing to ≤50%)` : "";
+    const triedNote = maxCloud < 50 ? ` (even after relaxing to <=50%)` : "";
     throw new Error(
-      `No Sentinel-2 scenes with ≤${maxCloud}% cloud cover found for ${year} ` +
+      `No Sentinel-2 scenes with <=${maxCloud}% cloud cover found for ${year} ` +
       `(months ${mm1} to ${mm2})${triedNote}. ` +
       `Try increasing Max Cloud (%) or widening the month range.`
     );
@@ -639,6 +755,17 @@ async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res, pref
     selected.push(...tileItems.slice(0, maxScenes));
   }
 
+  const selectedDates = [...new Set(
+    selected.map((it) => String(it.properties?.datetime || "").slice(0, 10)).filter(Boolean)
+  )].sort();
+  const selectedTiles = [...new Set(selected.map((it) => tileKeyForItem(it)).filter(Boolean))].sort();
+  const cloudValues = selected
+    .map((it) => it.properties?.["eo:cloud_cover"])
+    .filter((v) => typeof v === "number" && Number.isFinite(v));
+  const avgCloudCover = cloudValues.length > 0
+    ? roundTo(cloudValues.reduce((a, b) => a + b, 0) / cloudValues.length, 1)
+    : null;
+
   // Group selected items by solar day so adjacent tiles on the same pass mosaic cleanly
   const byDay = new Map();
   for (const item of selected) {
@@ -646,6 +773,9 @@ async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res, pref
     if (!byDay.has(day)) byDay.set(day, []);
     byDay.get(day).push(item);
   }
+
+  // Evict oldest cached composites proactively before allocating new typed arrays
+  ensureCacheRoom(key);
 
   const crs = GeoUtils.utmCrs(bbox);
   const utmBounds = GeoUtils.utmBoundsFromWgs84(bbox, crs);
@@ -664,9 +794,10 @@ async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res, pref
 
   async function runSceneWorker() {
     while (nextIdx < tasks.length) {
+      throwIfAborted(signal);
       const idx = nextIdx++;
       const { item } = tasks[idx];
-      const sampled = await readItemOntoGrid(item, grid, crs, res);
+      const sampled = await readItemOntoGrid(item, grid, crs, res, signal);
       sampledByIdx[idx] = sampled;
       completedCount += 1;
       postProgress(
@@ -677,11 +808,19 @@ async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res, pref
   }
 
   const poolSize = Math.max(1, Math.min(sceneConcurrency, tasks.length));
-  await Promise.all(Array.from({ length: poolSize }, () => runSceneWorker()));
+  try {
+    await Promise.all(Array.from({ length: poolSize }, () => runSceneWorker()));
+  } catch (err) {
+    sampledByIdx.length = 0;
+    throw err;
+  }
+
+  throwIfAborted(signal);
 
   const mosaicByDay = new Map();
   for (let i = 0; i < tasks.length; i++) {
     const sampled = sampledByIdx[i];
+    sampledByIdx[i] = null;
     if (!sampled) continue;
     const { day } = tasks[i];
     const mosaic = mosaicByDay.get(day);
@@ -700,25 +839,30 @@ async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res, pref
           for (const b of SPEC_BANDS) mosaic[b][p] = sampled[b][p];
         }
       }
+      sampled.green = sampled.red = sampled.nir = sampled.swir22 = null;
+      sampled.visR = sampled.visG = sampled.visB = sampled.visValid = null;
     }
   }
+  sampledByIdx.length = 0;
   const dayMosaics = [...mosaicByDay.values()];
+  mosaicByDay.clear();
 
   if (dayMosaics.length === 0) {
     throw new Error(`No overlapping Sentinel-2 COG data could be read for ${year}.`);
   }
 
+  throwIfAborted(signal);
   postProgress(requestId, `Computing cloud-masked spectral indices and TCI median for ${year}...`);
   const ndvi = new Float32Array(nPx);
   const nbr = new Float32Array(nPx);
   const ndwi = new Float32Array(nPx);
   const validMask = new Uint8Array(nPx);
-  // Raw unmodified Sentinel-2 TCI (0-255) pixel-wise median — no stretch, no gamma, no SCL mask
+  // Raw unmodified Sentinel-2 TCI (0-255) pixel-wise median (no stretch, no gamma, no SCL mask)
   const rgbU8 = new Uint8Array(nPx * 3);
 
   const dCount = dayMosaics.length;
-  const tmp = new Float32Array(dCount);
-  const vTmp = new Uint8Array(dCount);
+  let tmp = new Float32Array(dCount);
+  let vTmp = new Uint8Array(dCount);
 
   for (let i = 0; i < nPx; i++) {
     let g, r, nir, sw2, vr, vg, vb;
@@ -763,6 +907,32 @@ async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res, pref
     rgbU8[o + 2] = vb;
   }
 
+  // Explicitly release temporary day mosaic typed arrays after compositing
+  for (let d = 0; d < dayMosaics.length; d++) {
+    const m = dayMosaics[d];
+    m.green = m.red = m.nir = m.swir22 = null;
+    m.visR = m.visG = m.visB = m.visValid = null;
+    dayMosaics[d] = null;
+  }
+  dayMosaics.length = 0;
+  tmp = null;
+  vTmp = null;
+
+  const meta = {
+    year,
+    discoveredCount: allItems.length,
+    selectedCount: selected.length,
+    dates: selectedDates,
+    dateRange: selectedDates.length > 0
+      ? `${selectedDates[0]} to ${selectedDates[selectedDates.length - 1]}`
+      : "N/A",
+    avgCloudCover,
+    mgrsTiles: selectedTiles,
+    requestedMaxCloud: maxCloud,
+    effectiveMaxCloud: effectiveCloud,
+    cloudRelaxed: effectiveCloud > maxCloud,
+  };
+
   const comp = {
     rgbU8,
     ndvi,
@@ -771,6 +941,7 @@ async function buildComposite(requestId, bbox, year, m1, m2, maxCloud, res, pref
     validMask,
     sceneCount: selected.length,
     cloudNote,
+    meta,
     width: grid.width,
     height: grid.height,
     crs,
@@ -1045,7 +1216,7 @@ function hansenProxyUrl(filename) {
 }
 
 async function readHansenVersionLossyear(
-  ver, tileIds, bbox, crs, transform, width, height, hansenCacheSize = DEFAULT_HANSEN_CACHE_SIZE
+  ver, tileIds, bbox, crs, transform, width, height, hansenCacheSize = DEFAULT_HANSEN_CACHE_SIZE, signal = null
 ) {
   const [west, south, east, north] = bbox;
   const padMinLon = west - 0.01;
@@ -1056,15 +1227,16 @@ async function readHansenVersionLossyear(
   // Read only the intersecting byte-range strip windows for each required tile
   const tileEntries = [];
   for (const tileId of tileIds) {
+    throwIfAborted(signal);
     const filename = `Hansen_${ver}_lossyear_${tileId}.tif`;
     const url = hansenProxyUrl(filename);
     const stepLabel = `Reading Hansen ${ver} tile ${tileId}`;
-    const client = createDiagnosticClient(url, stepLabel);
-    let img, rasters;
+    const client = createDiagnosticClient(url, stepLabel, signal);
+    let tiff, img, rasters;
     try {
       // Enable BlockedSource coalescing: Hansen tiles are 1-row-per-strip LZW TIFFs (40,000 strips),
       // so without blockSize geotiff.js issues hundreds of 4-byte Range requests for strip tables.
-      const tiff = await GeoTIFF.fromCustomClient(client, {
+      tiff = await GeoTIFF.fromCustomClient(client, {
         allowFullFile: false,
         blockSize: 131072,
         cacheSize: hansenCacheSize,
@@ -1089,6 +1261,7 @@ async function readHansenVersionLossyear(
       rasters = await img.readRasters({
         window: [x0, y0, x1, y1],
         samples: [0],
+        signal,
       });
       tileEntries.push({
         data: rasters[0],
@@ -1102,7 +1275,11 @@ async function readHansenVersionLossyear(
         resY,
       });
     } catch (err) {
-      throw formatTiffError(stepLabel, url, client, err);
+      throw formatTiffError(stepLabel, url, client, err, signal);
+    } finally {
+      closeGeoTiff(tiff);
+      tiff = null;
+      img = null;
     }
   }
 
@@ -1132,26 +1309,32 @@ async function readHansenVersionLossyear(
       }
     }
   }
+  for (let i = 0; i < tileEntries.length; i++) {
+    tileEntries[i].data = null;
+  }
+  tileEntries.length = 0;
   return dest;
 }
 
 // Matches legacy analysis.py hansen_truth() (lossyear only; no treecover2000 threshold)
 async function loadHansenTruth(
-  requestId, bbox, crs, transform, width, height, y1, y2, hansenCacheSize = DEFAULT_HANSEN_CACHE_SIZE
+  requestId, bbox, crs, transform, width, height, y1, y2, hansenCacheSize = DEFAULT_HANSEN_CACHE_SIZE, signal = null
 ) {
   const tileIds = getHansenTileIds(bbox);
   let lastErrMsg = null;
 
   for (const ver of HANSEN_VERSIONS) {
+    throwIfAborted(signal);
     postProgress(requestId, `Loading Hansen ${ver} lossyear reference tile(s) via /api/hansen...`);
     try {
-      const lossDest = await readHansenVersionLossyear(
-        ver, tileIds, bbox, crs, transform, width, height, hansenCacheSize
+      let lossDest = await readHansenVersionLossyear(
+        ver, tileIds, bbox, crs, transform, width, height, hansenCacheSize, signal
       );
       if (!lossDest) continue;
 
       const lastYr = parseInt(ver.split("-")[1], 10);
       if (y1 >= lastYr) {
+        lossDest = null;
         return {
           truth: null,
           warning:
@@ -1187,6 +1370,7 @@ async function loadHansenTruth(
           truthBuffered[i] = 1;
         }
       }
+      lossDest = null;
 
       return {
         truth: {
@@ -1199,12 +1383,13 @@ async function loadHansenTruth(
         warning,
       };
     } catch (err) {
+      if (isAbortError(err, signal)) throw makeAbortError();
       lastErrMsg = String(err?.message || err || "Unknown error");
       // If proxy endpoint doesn't exist locally (e.g. plain static file server), stop immediately
       if (/HTTP (405|501)|network error|Failed to fetch|NetworkError/i.test(lastErrMsg)) {
         return {
           truth: null,
-          warning: `Hansen GFC validation proxy (/api/hansen) failed — skipped. Details: ${lastErrMsg}`,
+          warning: `Hansen GFC validation proxy (/api/hansen) failed (skipped). Details: ${lastErrMsg}`,
         };
       }
       console.warn(`Hansen ${ver} read failed:`, err);
@@ -1214,7 +1399,7 @@ async function loadHansenTruth(
   return {
     truth: null,
     warning: lastErrMsg
-      ? `Could not load Hansen reference data — validation skipped. Details: ${lastErrMsg}`
+      ? `Could not load Hansen reference data (validation skipped). Details: ${lastErrMsg}`
       : "Could not load the Hansen reference data. Validation was skipped; please retry later.",
   };
 }
@@ -1322,7 +1507,8 @@ function computeHansenAccuracy(pred, truthStrict, truthBuffered, rgbU8, srcW, wi
   return { acc, accImgRgba };
 }
 
-async function runAnalysis(req) {
+async function runAnalysis(req, signal) {
+  throwIfAborted(signal);
   const { requestId } = req;
   const profile = req.device_profile || { mode: "standard" };
   const isConstrained = profile.mode === "constrained";
@@ -1366,10 +1552,11 @@ async function runAnalysis(req) {
       if (cached) {
         return { year: yr, cached: true, items: null, effectiveCloud: req.max_cloud, cloudNote: cached.cloudNote };
       }
-      const resInfo = await findStacItemsWithRelax(bbox, yr, req.m1, req.m2, req.max_cloud);
+      const resInfo = await findStacItemsWithRelax(bbox, yr, req.m1, req.m2, req.max_cloud, signal);
       return { year: yr, cached: false, ...resInfo };
     })
   );
+  throwIfAborted(signal);
 
   const preflightByYear = new Map();
   const missingEndpoints = [];
@@ -1387,26 +1574,27 @@ async function runAnalysis(req) {
 
   if (missingEndpoints.length > 0) {
     const allMissing = [...missingEndpoints, ...skippedYears].sort((a, b) => a - b);
-    const relaxNote = req.max_cloud < 50 ? ` (even after relaxing cloud cover up to ≤${maxTriedCloud}%)` : "";
+    const relaxNote = req.max_cloud < 50 ? ` (even after relaxing cloud cover up to <=${maxTriedCloud}%)` : "";
     throw new Error(
       `No Sentinel-2 scenes found for year(s): ${allMissing.join(", ")} ` +
       `(required endpoint${missingEndpoints.length > 1 ? "s" : ""}: ${missingEndpoints.join(", ")}, ` +
-      `months ${mm1}–${mm2})${relaxNote}. ` +
+      `months ${mm1}-${mm2})${relaxNote}. ` +
       `Aborted before downloading imagery. Try increasing Max Cloud (%) or widening the month range.`
     );
   }
 
   for (const yr of [...skippedYears].sort((a, b) => a - b)) {
-    const relaxNote = req.max_cloud < 50 ? ` (even after relaxing to ≤${maxTriedCloud}%)` : "";
+    const relaxNote = req.max_cloud < 50 ? ` (even after relaxing to <=${maxTriedCloud}%)` : "";
     warnings.push(
-      `Skipped ${yr} in timeline: no Sentinel-2 scenes found for months ${mm1}–${mm2}${relaxNote}.`
+      `Skipped ${yr} in timeline: no Sentinel-2 scenes found for months ${mm1}-${mm2}${relaxNote}.`
     );
   }
 
   const baseComp = await buildComposite(
     requestId, bbox, req.y1, req.m1, req.m2, req.max_cloud, req.res,
     preflightByYear.get(req.y1).cached ? null : preflightByYear.get(req.y1),
-    sceneConcurrency
+    sceneConcurrency,
+    signal
   );
   if (baseComp.cloudNote) warnings.push(baseComp.cloudNote);
   const haPx = (req.res * req.res) / 10000.0;
@@ -1414,6 +1602,9 @@ async function runAnalysis(req) {
   const completedYears = [];
   const tlHa = [];
   const tlFrames = [];
+  const relaxedYears = [];
+  if (baseComp.meta?.cloudRelaxed) relaxedYears.push(req.y1);
+  const allMgrsTiles = new Set(baseComp.meta?.mgrsTiles || []);
   let finalLoss = null;
   let finalRgbA = null;
   let finalWidth = baseComp.width;
@@ -1424,6 +1615,7 @@ async function runAnalysis(req) {
   let targetScenes = 0;
 
   for (const yr of years) {
+    throwIfAborted(signal);
     if (skippedYears.has(yr)) continue;
     const entry = preflightByYear.get(yr);
     let yrComp;
@@ -1431,17 +1623,23 @@ async function runAnalysis(req) {
       yrComp = await buildComposite(
         requestId, bbox, yr, req.m1, req.m2, req.max_cloud, req.res,
         entry.cached ? null : entry,
-        sceneConcurrency
+        sceneConcurrency,
+        signal
       );
     } catch (err) {
+      if (isAbortError(err, signal)) throw makeAbortError();
       if (yr !== req.y2) {
         warnings.push(`Skipped ${yr} in timeline: ${err?.message || "no usable scenes"}.`);
         continue;
       }
       throw err;
     }
+    throwIfAborted(signal);
     if (yrComp.cloudNote) warnings.push(yrComp.cloudNote);
-    postProgress(requestId, `Detecting canopy change for ${req.y1} → ${yr}...`);
+    if (yrComp.meta?.cloudRelaxed && !relaxedYears.includes(yr)) relaxedYears.push(yr);
+    for (const tk of yrComp.meta?.mgrsTiles || []) allMgrsTiles.add(tk);
+
+    postProgress(requestId, `Detecting canopy change for ${req.y1} to ${yr}...`);
     const det = detectLoss(baseComp, yrComp, req.min_drop, req.forest_thresh);
     const frameRgba = makeOverlayRgba(yrComp.rgbU8, yrComp.width, det.loss, det.width, det.height);
     const ha = roundTo(det.lossCount * haPx, 2);
@@ -1462,6 +1660,7 @@ async function runAnalysis(req) {
     }
   }
 
+  throwIfAborted(signal);
   const rgbBRgba = rgbU8ToRgba(baseComp.rgbU8, baseComp.width, finalWidth, finalHeight);
   const { numPatches, majorClearings } = labelConnectedPatches(finalLoss, finalWidth, finalHeight, haPx);
 
@@ -1502,8 +1701,9 @@ async function runAnalysis(req) {
 
   if (req.check_acc) {
     const hResult = await loadHansenTruth(
-      requestId, bbox, baseComp.crs, baseComp.transform, finalWidth, finalHeight, req.y1, req.y2, hansenCacheSize
+      requestId, bbox, baseComp.crs, baseComp.transform, finalWidth, finalHeight, req.y1, req.y2, hansenCacheSize, signal
     );
+    throwIfAborted(signal);
     if (hResult.warning) warnings.push(hResult.warning);
     if (hResult.truth) {
       lastYear = hResult.truth.lastYr;
@@ -1520,8 +1720,58 @@ async function runAnalysis(req) {
       );
       acc = evalRes.acc;
       accImgRgba = evalRes.accImgRgba;
+      hResult.truth.truthStrict = null;
+      hResult.truth.truthBuffered = null;
     }
   }
+
+  throwIfAborted(signal);
+
+  const hansenDatasetLabel = !req.check_acc
+    ? "Disabled"
+    : hansenVer
+      ? `${hansenVer} (coverage through ${lastYear})`
+      : "Unavailable or out of coverage (skipped)";
+
+  const analysisInfo = {
+    baseline_year: req.y1,
+    target_year: req.y2,
+    months_label: `${MONTH_LABELS[req.m1 - 1]} - ${MONTH_LABELS[req.m2 - 1]}`,
+    month_start: req.m1,
+    month_end: req.m2,
+    resolution_m: req.res,
+    device_mode: isConstrained ? "constrained" : "standard",
+    requested_max_cloud_pct: req.max_cloud,
+    cloud_masking: "Sentinel-2 SCL (classes 0, 1, 3, 6, 8, 9, 10, 11 masked)",
+    cloud_relaxation_status: relaxedYears.length > 0
+      ? `Auto-relaxed up to <=${maxTriedCloud}% for ${relaxedYears.join(", ")}`
+      : `Not relaxed (<=${req.max_cloud}% tile cloud cover)`,
+    baseline: {
+      discovered: baseComp.meta.discoveredCount,
+      selected: baseComp.meta.selectedCount,
+      date_range: baseComp.meta.dateRange,
+      dates: baseComp.meta.dates,
+      avg_cloud_cover_pct: baseComp.meta.avgCloudCover,
+      mgrs_tiles: baseComp.meta.mgrsTiles,
+      effective_max_cloud_pct: baseComp.meta.effectiveMaxCloud,
+      cloud_relaxed: baseComp.meta.cloudRelaxed,
+    },
+    target: {
+      discovered: targetCompRef.meta.discoveredCount,
+      selected: targetCompRef.meta.selectedCount,
+      date_range: targetCompRef.meta.dateRange,
+      dates: targetCompRef.meta.dates,
+      avg_cloud_cover_pct: targetCompRef.meta.avgCloudCover,
+      mgrs_tiles: targetCompRef.meta.mgrsTiles,
+      effective_max_cloud_pct: targetCompRef.meta.effectiveMaxCloud,
+      cloud_relaxed: targetCompRef.meta.cloudRelaxed,
+    },
+    mgrs_tiles: [...allMgrsTiles].sort(),
+    hansen_dataset: hansenDatasetLabel,
+    hansen_version: hansenVer,
+    hansen_last_year: lastYear,
+    timeline_years_completed: completedYears,
+  };
 
   const overlayRgba = tlFrames[tlFrames.length - 1];
   const transfer = [
@@ -1541,6 +1791,7 @@ async function runAnalysis(req) {
         summary,
         ai_briefing: null,
         warnings,
+        analysis_info: analysisInfo,
         years: [req.y1, req.y2],
         scenes: [baseComp.sceneCount, targetScenes],
         width: finalWidth,
@@ -1569,14 +1820,43 @@ async function runAnalysis(req) {
 
 self.onmessage = async (ev) => {
   const msg = ev.data;
-  if (!msg || msg.type !== "analyze") return;
+  if (!msg) return;
+
+  if (msg.type === "cancel") {
+    if (activeAbortController && (!msg.requestId || msg.requestId === activeWorkerRequestId)) {
+      activeAbortController.abort();
+    }
+    return;
+  }
+
+  if (msg.type !== "analyze") return;
+
+  if (activeAbortController) {
+    activeAbortController.abort();
+  }
+  const controller = new AbortController();
+  activeAbortController = controller;
+  activeWorkerRequestId = msg.requestId;
+
   try {
-    await runAnalysis(msg);
+    await runAnalysis(msg, controller.signal);
   } catch (err) {
+    if (isAbortError(err, controller.signal)) {
+      self.postMessage({
+        type: "cancelled",
+        requestId: msg.requestId,
+      });
+      return;
+    }
     self.postMessage({
       type: "error",
       requestId: msg.requestId,
       error: err?.message || "Satellite analysis failed. Please retry or choose a smaller area.",
     });
+  } finally {
+    if (activeAbortController === controller) {
+      activeAbortController = null;
+      activeWorkerRequestId = null;
+    }
   }
 };
