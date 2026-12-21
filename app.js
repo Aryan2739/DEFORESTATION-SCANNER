@@ -37,7 +37,7 @@ let limitsUnlocked = false;
 
 const CONSTRAINED_LIMITS = {
   mode: "constrained",
-  maxAreaKm2: 150,
+  maxAreaKm2: GeoUtils.CONSTRAINED_MAX_AREA_KM2,
   maxTimelineSpanYears: 3,
   sceneConcurrency: 1,
   hansenCacheSize: 32,
@@ -110,9 +110,9 @@ function applyDeviceProfileUI() {
 
   if (isConstrained) {
     resSelect.value = "40";
-    el("res-caption").textContent = "Light mode active: 40 m/px only (up to 150 km²).";
+    el("res-caption").textContent = "Light mode active: 40 m/px only (up to 200 km²).";
     el("device-mode-text").textContent =
-      "Device memory mode active: resolution set to 40 m, area capped at 150 km², and annual timelines capped at 3 years to prevent browser crashes on lower-memory devices.";
+      "Device memory mode active: resolution set to 40 m, area capped at 200 km², and annual timelines capped at 3 years to prevent browser crashes on lower-memory devices.";
     el("device-mode-banner").classList.remove("hidden");
   } else {
     el("res-caption").textContent = "Default: 20 m/px (recommended). Max detail: 10 m/px.";
@@ -457,7 +457,7 @@ function setRunningState(running) {
 
 function ensureWorker() {
   if (analysisWorker) return analysisWorker;
-  analysisWorker = new Worker("./js/worker.js?v=15");
+  analysisWorker = new Worker("./js/worker.js?v=16");
 
   analysisWorker.onmessage = (ev) => {
     const msg = ev.data;

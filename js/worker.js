@@ -2,7 +2,7 @@
 "use strict";
 
 importScripts("https://cdn.jsdelivr.net/npm/geotiff@3.0.5/dist-browser/geotiff.js");
-importScripts("./geo.js");
+importScripts("./geo.js?v=16");
 
 const STAC_SEARCH_URL = "https://earth-search.aws.element84.com/v1/search";
 const BAD_SCL = new Uint8Array(256);

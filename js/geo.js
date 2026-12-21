@@ -15,6 +15,7 @@
     40: 900.0,
   };
   const MAX_TIMELINE_AREA_10M = 75.0;
+  const CONSTRAINED_MAX_AREA_KM2 = 200.0;
   const MONTH_ABBR = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun",
     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -248,10 +249,12 @@
     const errors = [];
     const km2 = calcAreaKm2(bbox);
     const defaultMaxKm2 = MAX_AREA_BY_RES[res] || 500.0;
-    const maxKm2 =
-      isConstrained && typeof profile.maxAreaKm2 === "number"
-        ? Math.min(defaultMaxKm2, profile.maxAreaKm2)
-        : defaultMaxKm2;
+    const maxKm2 = isConstrained
+      ? Math.min(
+          defaultMaxKm2,
+          typeof profile.maxAreaKm2 === "number" ? profile.maxAreaKm2 : CONSTRAINED_MAX_AREA_KM2
+        )
+      : defaultMaxKm2;
 
     if (isConstrained && res < 40) {
       errors.push(
@@ -336,6 +339,7 @@
   const GeoUtils = {
     MAX_AREA_BY_RES,
     MAX_TIMELINE_AREA_10M,
+    CONSTRAINED_MAX_AREA_KM2,
     utmCrs,
     parseEpsgUtm,
     latLonToUtm,
