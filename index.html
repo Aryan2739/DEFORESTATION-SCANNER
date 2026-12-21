@@ -21,7 +21,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
-  <link rel="stylesheet" href="styles.css?v=20" />
+  <link rel="stylesheet" href="styles.css?v=21" />
 </head>
 <body>
   <!-- HERO -->
@@ -72,12 +72,12 @@
       <div class="cm-workbench-status" id="engine-status"><i></i> ANALYSIS ENGINE READY</div>
     </div>
 
-    <!-- 3-COLUMN CONFIG GRID -->
+    <!-- STREAMLINED SCAN CONTROLS -->
     <section class="config-card">
       <div class="config-grid">
         <!-- 01 STUDY AREA -->
         <div class="config-col">
-          <div class="p-label"><span class="p-num">01</span>Study area<span class="p-state">AOI</span></div>
+          <div class="p-label"><span class="p-num">01</span>Location<span class="p-state">AREA</span></div>
           <label for="region-preset">Region preset</label>
           <select id="region-preset"></select>
 
@@ -86,19 +86,12 @@
             <input type="text" id="place-search" placeholder="Place name or lat, lon" />
             <button type="button" id="search-btn" class="btn-secondary btn-sm">Find</button>
           </div>
-          <p class="field-caption" id="place-search-msg">Enter coordinates or a place name to locate an area.</p>
-
-          <div class="coords-grid">
-            <div><label for="aoi-west">West</label><input type="number" id="aoi-west" step="0.001" /></div>
-            <div><label for="aoi-south">South</label><input type="number" id="aoi-south" step="0.001" /></div>
-            <div><label for="aoi-east">East</label><input type="number" id="aoi-east" step="0.001" /></div>
-            <div><label for="aoi-north">North</label><input type="number" id="aoi-north" step="0.001" /></div>
-          </div>
+          <p class="field-caption" id="place-search-msg">Pick a preset or search any place or coordinates.</p>
         </div>
 
-        <!-- 02 TIME WINDOW -->
+        <!-- 02 YEARS -->
         <div class="config-col">
-          <div class="p-label"><span class="p-num">02</span>Time window<span class="p-state">DATES</span></div>
+          <div class="p-label"><span class="p-num">02</span>Years to compare<span class="p-state">DATES</span></div>
           <div class="two-col">
             <div>
               <label for="y1">Baseline year</label>
@@ -109,10 +102,42 @@
               <input type="number" id="y2" min="2017" max="2026" value="2024" />
             </div>
           </div>
-          <div class="months-head">
-            <span>Acquisition months</span>
-            <span id="months-display">OCT - DEC</span>
+          <p class="field-caption">Compares matching seasonal Sentinel-2 composites for both years.</p>
+          <p class="field-caption warn-caption hidden" id="hansen-year-note">Note: Hansen GFC-2025-v1.13 reference data covers through 2025. Use Target Year &le; 2025 for full validation coverage.</p>
+        </div>
+
+        <!-- 03 RUN -->
+        <div class="config-col">
+          <div class="p-label"><span class="p-num">03</span>Run scan<span class="p-state">START</span></div>
+          <div class="checks-row">
+            <label class="check-label"><input type="checkbox" id="timeline" /> Annual timeline</label>
+            <label class="check-label"><input type="checkbox" id="check-acc" checked /> Compare to Hansen</label>
           </div>
+          <p class="field-caption">Runs directly in your browser using public satellite imagery.</p>
+          <div class="action-row">
+            <button type="button" id="run-btn" class="btn-primary">Run analysis</button>
+            <button type="button" id="cancel-btn" class="btn-secondary hidden">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ADVANCED SETTINGS (COLLAPSED BY DEFAULT) -->
+    <details class="expander" id="advanced-settings">
+      <summary>Advanced settings</summary>
+      <div class="expander-body advanced-grid">
+        <div class="adv-group">
+          <div class="adv-title">Coordinates (WGS84)</div>
+          <div class="coords-grid">
+            <div><label for="aoi-west">West</label><input type="number" id="aoi-west" step="0.001" /></div>
+            <div><label for="aoi-south">South</label><input type="number" id="aoi-south" step="0.001" /></div>
+            <div><label for="aoi-east">East</label><input type="number" id="aoi-east" step="0.001" /></div>
+            <div><label for="aoi-north">North</label><input type="number" id="aoi-north" step="0.001" /></div>
+          </div>
+        </div>
+
+        <div class="adv-group">
+          <div class="adv-title">Seasonal window <span class="adv-meta" id="months-display">OCT - DEC</span></div>
           <div class="two-col">
             <div>
               <label for="m1">From month</label>
@@ -123,20 +148,17 @@
               <select id="m2"></select>
             </div>
           </div>
-          <p class="field-caption">Cloud-masked seasonal window applied to both years.</p>
-          <p class="field-caption warn-caption hidden" id="hansen-year-note">Note: Hansen GFC-2025-v1.13 reference data covers through 2025. Use Target Year &le; 2025 for full validation coverage.</p>
         </div>
 
-        <!-- 03 ANALYSIS SETUP -->
-        <div class="config-col">
-          <div class="p-label"><span class="p-num">03</span>Analysis setup<span class="p-state">EXECUTE</span></div>
+        <div class="adv-group">
+          <div class="adv-title">Imagery &amp; cloud limit</div>
           <div class="two-col">
             <div>
               <label for="res">Resolution</label>
               <select id="res">
-                <option value="10">10 m / px (Max detail · ≤ 150 km²)</option>
-                <option value="20" selected>20 m / px (Default · ≤ 500 km²)</option>
-                <option value="40">40 m / px (Fast · ≤ 900 km²)</option>
+                <option value="10">10 m / px (Max detail, &le; 150 km&sup2;)</option>
+                <option value="20" selected>20 m / px (Default, &le; 500 km&sup2;)</option>
+                <option value="40">40 m / px (Fast, &le; 900 km&sup2;)</option>
               </select>
             </div>
             <div>
@@ -144,34 +166,25 @@
               <input type="number" id="max-cloud" min="5" max="60" value="20" />
             </div>
           </div>
-          <div class="checks-row">
-            <label class="check-label"><input type="checkbox" id="timeline" /> Annual timeline</label>
-            <label class="check-label"><input type="checkbox" id="check-acc" checked /> Verify vs. Hansen</label>
-          </div>
           <p class="field-caption" id="res-caption">Default: 20 m/px (recommended). Max detail: 10 m/px.</p>
-          <div class="action-row">
-            <button type="button" id="run-btn" class="btn-primary">Run analysis</button>
-            <button type="button" id="cancel-btn" class="btn-secondary hidden">Cancel</button>
-          </div>
         </div>
-      </div>
-    </section>
 
-    <!-- ADVANCED THRESHOLDS -->
-    <details class="expander">
-      <summary>Advanced spectral thresholds</summary>
-      <div class="expander-body three-col">
-        <div>
-          <label for="forest-thresh">Baseline NDVI floor: <strong id="forest-thresh-val">0.50</strong></label>
-          <input type="range" id="forest-thresh" min="0.35" max="0.70" step="0.01" value="0.50" />
-        </div>
-        <div>
-          <label for="min-drop">Minimum dNDVI drop: <strong id="min-drop-val">0.22</strong></label>
-          <input type="range" id="min-drop" min="0.15" max="0.50" step="0.01" value="0.22" />
-        </div>
-        <div>
-          <label for="biomass">Aboveground biomass (t/ha): <strong id="biomass-val">200</strong></label>
-          <input type="range" id="biomass" min="100" max="400" step="10" value="200" />
+        <div class="adv-group">
+          <div class="adv-title">Spectral thresholds</div>
+          <div class="three-col">
+            <div>
+              <label for="forest-thresh">Baseline NDVI floor: <strong id="forest-thresh-val">0.50</strong></label>
+              <input type="range" id="forest-thresh" min="0.35" max="0.70" step="0.01" value="0.50" />
+            </div>
+            <div>
+              <label for="min-drop">Minimum dNDVI drop: <strong id="min-drop-val">0.22</strong></label>
+              <input type="range" id="min-drop" min="0.15" max="0.50" step="0.01" value="0.22" />
+            </div>
+            <div>
+              <label for="biomass">Aboveground biomass (t/ha): <strong id="biomass-val">200</strong></label>
+              <input type="range" id="biomass" min="100" max="400" step="10" value="200" />
+            </div>
+          </div>
         </div>
       </div>
     </details>
@@ -211,6 +224,12 @@
 
       <div id="warnings-container"></div>
 
+      <section class="key-findings-card" id="key-findings-card" aria-label="Key Findings">
+        <div class="p-label">Key Findings</div>
+        <p class="key-findings-text" id="key-findings-text"></p>
+        <p class="hansen-highlight hidden" id="hansen-highlight"></p>
+      </section>
+
       <div class="metrics-grid">
         <div class="metric-card"><div class="metric-label">Baseline canopy (ha)</div><div class="metric-val" id="m-baseline">-</div></div>
         <div class="metric-card"><div class="metric-label">Canopy loss detected (ha)</div><div class="metric-val" id="m-loss">-</div></div>
@@ -219,35 +238,32 @@
         <div class="metric-card"><div class="metric-label">Potential biomass CO2 (t)</div><div class="metric-val" id="m-co2">-</div></div>
       </div>
 
-      <div class="summary-card">
-        <div class="p-label">Technical Summary</div>
-        <p id="summary-text"></p>
-        <p id="ai-briefing-text" class="field-caption hidden"></p>
-      </div>
-
-      <section class="analysis-info-card hidden" id="analysis-info-card" aria-label="Analysis Information">
-        <div class="p-label">Analysis Information</div>
-        <dl class="info-meta-grid" id="analysis-info-grid"></dl>
-      </section>
-
-      <section class="confidence-card hidden" id="confidence-card" aria-label="Rule-Based Confidence Breakdown">
-        <div class="p-label">Rule-Based Confidence Breakdown<span class="p-state" id="conf-mode-badge">SINGLE PAIR</span></div>
-        <p class="field-caption conf-note" id="conf-note"></p>
+      <section class="confidence-card hidden" id="confidence-card" aria-label="Signal Confidence">
+        <div class="p-label">Signal Confidence</div>
         <div class="conf-table-wrap">
           <table class="conf-table">
             <thead>
               <tr>
                 <th>Tier</th>
-                <th>Area (ha)</th>
-                <th>Share (%)</th>
-                <th>Rule</th>
+                <th>Detected loss</th>
+                <th>What it means</th>
               </tr>
             </thead>
             <tbody id="conf-table-body"></tbody>
           </table>
         </div>
-        <div class="conf-ref-row hidden" id="conf-ref-row"></div>
+        <details class="inline-expander" id="classification-rules-details">
+          <summary>View classification rules</summary>
+          <div class="inline-expander-body" id="classification-rules-body"></div>
+        </details>
       </section>
+
+      <details class="expander hidden" id="technical-details">
+        <summary>Technical details <span class="summary-preview" id="tech-details-preview"></span></summary>
+        <div class="expander-body" id="analysis-info-card">
+          <dl class="info-meta-grid" id="analysis-info-grid"></dl>
+        </div>
+      </details>
 
       <!-- TABS -->
       <div class="tabs-bar" id="tabs-bar">
@@ -323,20 +339,26 @@
       </div>
 
       <div class="tab-panel" id="tab-hansen">
-        <p class="hansen-desc"><strong>Strict Score (Exact Pixel &amp; Exact Year Window):</strong> Direct pixel-by-pixel comparison between independent Sentinel-2 detection and Hansen GFC.</p>
-        <div class="metrics-grid four-col" id="hansen-strict-grid"></div>
-        <p class="hansen-desc"><strong>Buffered Score (+/-1 Pixel, +/-1 Year Tolerance):</strong> Accounts for 10/20 m Sentinel-2 vs. 30 m Landsat pixel registration offsets and late-year acquisition timing differences.</p>
-        <div class="metrics-grid four-col" id="hansen-buf-grid"></div>
-        <div class="info-box">
-          <b>What these scores mean:</b>
-          <ul>
-            <li><b>Precision:</b> Fraction of flagged Sentinel-2 canopy loss pixels that also appear in Hansen GFC.</li>
-            <li><b>Recall:</b> Fraction of Hansen GFC loss pixels captured by this detector.</li>
-            <li><b>F1 Score &amp; IoU:</b> Combined overlap scores (0 = no overlap, 1 = identical).</li>
-          </ul>
-        </div>
+        <p class="hansen-summary-line" id="hansen-tab-summary"></p>
         <canvas id="hansen-img" class="result-img" aria-label="Hansen GFC comparison"></canvas>
         <p class="img-caption" id="hansen-caption">Green = Agreement with Hansen GFC | Red = Flagged only by Sentinel-2 | Blue = Flagged only by Hansen GFC</p>
+        <details class="expander hansen-scorecard-expander" id="validation-scorecard-details">
+          <summary>Validation scorecard</summary>
+          <div class="expander-body">
+            <p class="hansen-desc"><strong>Strict Score (Exact Pixel &amp; Exact Year Window):</strong> Direct pixel-by-pixel comparison between independent Sentinel-2 detection and Hansen GFC.</p>
+            <div class="metrics-grid four-col" id="hansen-strict-grid"></div>
+            <p class="hansen-desc"><strong>Buffered Score (+/-1 Pixel, +/-1 Year Tolerance):</strong> Accounts for 10/20 m Sentinel-2 vs. 30 m Landsat pixel registration offsets and late-year acquisition timing differences.</p>
+            <div class="metrics-grid four-col" id="hansen-buf-grid"></div>
+            <div class="info-box">
+              <b>What these scores mean:</b>
+              <ul>
+                <li><b>Precision:</b> Fraction of flagged Sentinel-2 canopy loss pixels that also appear in Hansen GFC.</li>
+                <li><b>Recall:</b> Fraction of Hansen GFC loss pixels captured by this detector.</li>
+                <li><b>F1 Score &amp; IoU:</b> Combined overlap scores (0 = no overlap, 1 = identical).</li>
+              </ul>
+            </div>
+          </div>
+        </details>
       </div>
 
       <div class="tab-panel" id="tab-notes">
@@ -344,18 +366,24 @@
         <textarea id="field-notes" rows="5" placeholder="Record local context (e.g., dry deciduous phenology, fire history, crop harvest, or verified clearing)..."></textarea>
       </div>
 
-      <!-- DOWNLOAD BAR -->
-      <div class="download-grid">
-        <button type="button" id="dl-md" class="btn-secondary">Download Report (.MD)</button>
-        <button type="button" id="dl-csv" class="btn-secondary">Download Telemetry (.CSV)</button>
-        <button type="button" id="dl-png" class="btn-secondary">Download Loss Raster (.PNG)</button>
-        <button type="button" id="dl-geojson" class="btn-secondary">Download Polygons (.GEOJSON)</button>
-        <button type="button" id="dl-print" class="btn-secondary">Export PDF / Print Report</button>
+      <!-- EXPORT ACTIONS -->
+      <div class="export-panel">
+        <div class="export-primary-row">
+          <button type="button" id="dl-print" class="btn-primary">Export PDF / Print Report</button>
+          <button type="button" id="dl-png-pair" class="btn-secondary">Before / After Image (.PNG)</button>
+        </div>
+        <div class="export-secondary-wrap">
+          <span class="export-secondary-label">GIS &amp; Data Exports</span>
+          <div class="export-secondary-row">
+            <button type="button" id="dl-png" class="btn-secondary btn-sm">Loss Raster (.PNG)</button>
+            <button type="button" id="dl-csv" class="btn-secondary btn-sm">Telemetry (.CSV)</button>
+            <button type="button" id="dl-geojson" class="btn-secondary btn-sm">Polygons (.GEOJSON)</button>
+            <button type="button" id="dl-md" class="btn-secondary btn-sm">Report (.MD)</button>
+          </div>
+        </div>
       </div>
 
-      <div class="print-only print-caveat">
-        <strong>Interpretation Caveat:</strong> Spectral canopy loss (dNDVI / dNBR) detects drops in greenness or moisture and does not by itself prove permanent deforestation. Wildfires, crop harvests, and dry-season deciduous leaf-fall can produce similar signals. Hansen GFC comparisons reflect 30 m Landsat annual reference data versus 10/20/40 m Sentinel-2 composites.
-      </div>
+      <p class="results-footnote" id="results-footnote">Canopy loss signals reflect drops in greenness and moisture and do not prove permanent deforestation. Fire, seasonal leaf-fall, crop harvest, and 30 m reference-map differences can affect results.</p>
     </section>
 
     <section id="empty-state" class="empty-card">
@@ -403,10 +431,10 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script src="js/geo.js?v=20"></script>
-  <script src="js/confidence.js?v=20"></script>
-  <script src="js/exports.js?v=20"></script>
-  <script src="app.js?v=20"></script>
+  <script src="js/geo.js?v=21"></script>
+  <script src="js/confidence.js?v=21"></script>
+  <script src="js/exports.js?v=21"></script>
+  <script src="app.js?v=21"></script>
   <!-- Cloudflare Web Analytics -->
   <script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "23c05d76c97e4675bec8ac857183a3b4"}'></script>
   <!-- End Cloudflare Web Analytics -->

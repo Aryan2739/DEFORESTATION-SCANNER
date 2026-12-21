@@ -522,15 +522,17 @@ function runRepoHygieneTests() {
   for (const banned of ["device-mode-banner", "unlock-limits-link", "detectDeviceProfile", "CONSTRAINED_MAX_AREA_KM2"]) {
     assert.ok(!(html + css + appJs + workerJs).includes(banned), `Found removed identifier: ${banned}`);
   }
-  assert.ok(html.includes("styles.css?v=20"));
-  assert.ok(html.includes("js/geo.js?v=20"));
-  assert.ok(html.includes("js/confidence.js?v=20"));
-  assert.ok(html.includes("js/exports.js?v=20"));
-  assert.ok(html.includes("app.js?v=20"));
-  assert.ok(appJs.includes("./js/worker.js?v=20"));
-  assert.ok(workerJs.includes("./geo.js?v=20"));
-  assert.ok(workerJs.includes("./confidence.js?v=20"));
-  assert.ok(workerJs.includes("./idb-cache.js?v=20"));
+  assert.ok(html.includes("styles.css?v=21"));
+  assert.ok(html.includes("js/geo.js?v=21"));
+  assert.ok(html.includes("js/confidence.js?v=21"));
+  assert.ok(html.includes("js/exports.js?v=21"));
+  assert.ok(html.includes("app.js?v=21"));
+  assert.ok(appJs.includes("./js/worker.js?v=21"));
+  assert.ok(workerJs.includes("./geo.js?v=21"));
+  assert.ok(workerJs.includes("./confidence.js?v=21"));
+  assert.ok(workerJs.includes("./idb-cache.js?v=21"));
+  assert.ok(!html.includes("SINGLE_PAIR") && html.includes('id="advanced-settings"') && html.includes('id="technical-details"') && html.includes('id="classification-rules-details"') && html.includes('id="validation-scorecard-details"'));
+  assert.ok(html.includes("GIS &amp; Data Exports") && html.includes('id="dl-png-pair"'));
 
   // Confirm legacy files archived cleanly and docs contain no emojis or em/en dashes
   for (const archived of ["server.py", "analysis.py", "exports.py", "test_analysis.py", "Dockerfile", "requirements.txt", ".dockerignore"]) {
@@ -544,7 +546,7 @@ function runRepoHygieneTests() {
     assert.ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(content), `Emoji found in ${doc}`);
   }
   assert.ok(!(html + appJs + workerJs).includes("legacy/"));
-  console.log("PASS repo hygiene, legacy archive, docs, and ?v=20 cache-busters");
+  console.log("PASS repo hygiene, legacy archive, docs, and ?v=21 cache-busters");
 }
 
 runSyntaxChecks();

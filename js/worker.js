@@ -2,9 +2,9 @@
 "use strict";
 
 importScripts("https://cdn.jsdelivr.net/npm/geotiff@3.0.5/dist-browser/geotiff.js");
-importScripts("./geo.js?v=20");
-importScripts("./confidence.js?v=20");
-importScripts("./idb-cache.js?v=20");
+importScripts("./geo.js?v=21");
+importScripts("./confidence.js?v=21");
+importScripts("./idb-cache.js?v=21");
 
 const STAC_SEARCH_URL = "https://earth-search.aws.element84.com/v1/search";
 const BAD_SCL = new Uint8Array(256);

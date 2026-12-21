@@ -292,13 +292,18 @@ function showStatus(msg, isError = false, options = null) {
 }
 
 function renderAnalysisInfo(info) {
-  const card = el("analysis-info-card");
+  const details = el("technical-details");
+  const preview = el("tech-details-preview");
   const grid = el("analysis-info-grid");
   if (!info || typeof info !== "object") {
-    card.classList.add("hidden");
+    details.classList.add("hidden");
+    preview.textContent = "";
     grid.innerHTML = "";
     return;
   }
+
+  const totalScenes = (info.baseline?.selected ?? 0) + (info.target?.selected ?? 0);
+  preview.textContent = `${info.baseline_year} vs ${info.target_year} | ${info.resolution_m} m/px | ${totalScenes} scenes`;
 
   const formatSceneStats = (block) => {
     if (!block) return "N/A";
@@ -337,7 +342,8 @@ function renderAnalysisInfo(info) {
     wrap.appendChild(dd);
     grid.appendChild(wrap);
   }
-  card.classList.remove("hidden");
+  details.open = false;
+  details.classList.remove("hidden");
 }
 
 function drawRgbaToCanvas(canvas, width, height, rgba) {
@@ -504,26 +510,26 @@ async function populateResultMapOverlays(r) {
 function renderConfidence(conf) {
   const card = el("confidence-card");
   const tbody = el("conf-table-body");
-  const refRow = el("conf-ref-row");
+  const rulesDetails = el("classification-rules-details");
+  const rulesBody = el("classification-rules-body");
   if (!conf || !conf.tiers) {
     card.classList.add("hidden");
     tbody.innerHTML = "";
-    refRow.classList.add("hidden");
+    rulesBody.innerHTML = "";
     return;
   }
 
-  el("conf-mode-badge").textContent = String(conf.temporal_mode || "single_pair").toUpperCase();
-  el("conf-note").textContent = conf.note || "";
   tbody.innerHTML = "";
 
   const entries = [
-    ["Low", "swatch-low", conf.tiers.low, conf.rules?.low || ""],
-    ["Moderate", "swatch-mod", conf.tiers.moderate, conf.rules?.moderate || ""],
-    ["High", "swatch-high", conf.tiers.high, conf.rules?.high || ""],
+    ["Low", "swatch-low", "conf-bar-low", conf.tiers.low, "Mild greenness change or later recovery"],
+    ["Moderate", "swatch-mod", "conf-bar-mod", conf.tiers.moderate, "Drop in both greenness and moisture"],
+    ["High", "swatch-high", "conf-bar-high", conf.tiers.high, "Sharp dual-signal drop or persistent multi-year loss"],
   ];
 
-  for (const [label, swatchClass, stats, ruleText] of entries) {
+  for (const [label, swatchClass, barClass, stats, plainMeaning] of entries) {
     const tr = document.createElement("tr");
+
     const tdTier = document.createElement("td");
     tdTier.className = "conf-tier-cell";
     const sw = document.createElement("i");
@@ -533,38 +539,131 @@ function renderConfidence(conf) {
     tdTier.appendChild(sw);
     tdTier.appendChild(document.createTextNode(label));
 
-    const tdHa = document.createElement("td");
-    tdHa.className = "conf-num-cell";
-    tdHa.textContent = `${stats.ha.toLocaleString()} ha`;
+    const tdMetric = document.createElement("td");
+    tdMetric.className = "conf-metric-cell";
+    const barWrap = document.createElement("div");
+    barWrap.className = "conf-bar-wrap";
+    const track = document.createElement("div");
+    track.className = "conf-bar-track";
+    const fill = document.createElement("div");
+    fill.className = `conf-bar-fill ${barClass}`;
+    fill.style.width = `${Math.max(0, Math.min(100, Number(stats.pct) || 0))}%`;
+    track.appendChild(fill);
+    const statLine = document.createElement("span");
+    statLine.className = "conf-bar-stats";
+    statLine.textContent = `${stats.ha.toLocaleString()} ha (${stats.pct}%)`;
+    barWrap.appendChild(track);
+    barWrap.appendChild(statLine);
+    tdMetric.appendChild(barWrap);
 
-    const tdPct = document.createElement("td");
-    tdPct.className = "conf-num-cell";
-    tdPct.textContent = `${stats.pct}%`;
-
-    const tdRule = document.createElement("td");
-    tdRule.textContent = ruleText;
+    const tdMeaning = document.createElement("td");
+    tdMeaning.textContent = plainMeaning;
 
     tr.appendChild(tdTier);
-    tr.appendChild(tdHa);
-    tr.appendChild(tdPct);
-    tr.appendChild(tdRule);
+    tr.appendChild(tdMetric);
+    tr.appendChild(tdMeaning);
     tbody.appendChild(tr);
   }
 
+  // Exact spectral/temporal rules tucked inside collapsed drawer
+  rulesBody.innerHTML = "";
+  const intro = document.createElement("p");
+  intro.style.margin = "0 0 6px";
+  intro.textContent = conf.note || "Rule-based evidence tiers summing to 100% of detected canopy loss (not calibrated probabilities).";
+  rulesBody.appendChild(intro);
+
+  const ul = document.createElement("ul");
+  for (const [tierLabel, ruleText] of [
+    ["Low", conf.rules?.low || ""],
+    ["Moderate", conf.rules?.moderate || ""],
+    ["High", conf.rules?.high || ""],
+  ]) {
+    const li = document.createElement("li");
+    const b = document.createElement("strong");
+    b.textContent = `${tierLabel}: `;
+    li.appendChild(b);
+    li.appendChild(document.createTextNode(ruleText));
+    ul.appendChild(li);
+  }
+  rulesBody.appendChild(ul);
+
   if (conf.reference_agreement) {
     const ra = conf.reference_agreement;
-    refRow.textContent =
-      `Reference-agreed subset (Hansen strict overlap): ${ra.agreed_ha.toLocaleString()} ha ` +
+    const raNote = document.createElement("p");
+    raNote.style.margin = "8px 0 0";
+    raNote.textContent =
+      `Hansen strict overlap (reported separately, not added to tier totals): ${ra.agreed_ha.toLocaleString()} ha ` +
       `(${ra.agreed_pct_of_detected}% of detected loss; Low: ${ra.by_tier_ha.low} ha, ` +
-      `Moderate: ${ra.by_tier_ha.moderate} ha, High: ${ra.by_tier_ha.high} ha). ` +
-      `Reported separately and never added to tier totals.`;
-    refRow.classList.remove("hidden");
-  } else {
-    refRow.classList.add("hidden");
-    refRow.textContent = "";
+      `Moderate: ${ra.by_tier_ha.moderate} ha, High: ${ra.by_tier_ha.high} ha).`;
+    rulesBody.appendChild(raNote);
   }
 
+  rulesDetails.open = false;
   card.classList.remove("hidden");
+}
+
+function renderKeyFindings(r) {
+  const f = r.facts;
+  const [yBefore, yAfter] = r.years;
+  const season = r.analysis_info?.months_label || "";
+  const seasonText = season ? ` (${season})` : "";
+  const highPct = r.confidence?.tiers?.high?.pct;
+  const highText = typeof highPct === "number"
+    ? `, with ${highPct}% showing strong clearing signals`
+    : "";
+
+  const sentence1 =
+    `Detected ${f.canopy_loss_detected_ha.toLocaleString()} ha of canopy loss between ` +
+    `${yBefore} and ${yAfter}${seasonText}${highText}.`;
+
+  const agreedPct = r.confidence?.reference_agreement?.agreed_pct_of_detected;
+  const agreedHa = r.confidence?.reference_agreement?.agreed_ha;
+  let sentence2;
+  const hansenHighlight = el("hansen-highlight");
+  if (typeof agreedPct === "number" && r.hansen_ver) {
+    sentence2 =
+      `That spans ${f.disturbance_patches_count.toLocaleString()} disturbance patches, with ` +
+      `${agreedPct}% overlapping Hansen global reference data.`;
+    const haNote = typeof agreedHa === "number" ? `${agreedHa.toLocaleString()} ha matched | ` : "";
+    hansenHighlight.textContent = `${haNote}${r.hansen_ver} (through ${r.last_year}) | Open Hansen GFC Validation tab for agreement map and scorecard`;
+    hansenHighlight.classList.remove("hidden");
+  } else {
+    sentence2 =
+      `That spans ${f.disturbance_patches_count.toLocaleString()} disturbance patches ` +
+      `(${f.percent_canopy_loss_detected}% of the baseline canopy).`;
+    hansenHighlight.classList.add("hidden");
+    hansenHighlight.textContent = "";
+  }
+
+  el("key-findings-text").textContent = `${sentence1} ${sentence2}`;
+}
+
+function downloadBeforeAfterPair(r) {
+  if (!r || !r.rgbBRgba || !r.rgbARgba) return;
+  const gap = 16;
+  const pad = 16;
+  const headerH = 38;
+  const w = r.width;
+  const h = r.height;
+  const out = document.createElement("canvas");
+  out.width = pad * 2 + w * 2 + gap;
+  out.height = pad * 2 + headerH + h;
+  const ctx = out.getContext("2d");
+  ctx.fillStyle = "#fdfefb";
+  ctx.fillRect(0, 0, out.width, out.height);
+
+  ctx.fillStyle = "#10231a";
+  ctx.font = "600 16px 'IBM Plex Sans', sans-serif";
+  const [yBefore, yAfter] = r.years;
+  ctx.fillText(`Baseline: ${yBefore}`, pad, pad + 22);
+  ctx.fillText(`Target: ${yAfter}`, pad + w + gap, pad + 22);
+
+  ctx.putImageData(new ImageData(r.rgbBRgba, w, h), pad, pad + headerH);
+  ctx.putImageData(new ImageData(r.rgbARgba, w, h), pad + w + gap, pad + headerH);
+
+  out.toBlob((blob) => {
+    if (blob) downloadBlob(blob, "before_after_comparison.png", "image/png");
+  }, "image/png");
 }
 
 function renderResults(r) {
@@ -594,8 +693,7 @@ function renderResults(r) {
   el("m-patches").textContent = f.disturbance_patches_count.toLocaleString();
   el("m-co2").textContent = f.potential_co2_equiv_tonnes.toLocaleString();
 
-  el("summary-text").textContent = r.summary;
-  el("ai-briefing-text").classList.add("hidden");
+  renderKeyFindings(r);
   renderAnalysisInfo(r.analysis_info);
   renderConfidence(r.confidence);
 
@@ -674,6 +772,12 @@ function renderResults(r) {
     };
     fillScoreGrid("hansen-strict-grid", "STRICT", r.acc.strict);
     fillScoreGrid("hansen-buf-grid", "BUFFERED", r.acc.buffered);
+    const agreedPct = r.confidence?.reference_agreement?.agreed_pct_of_detected;
+    const agreedLabel = typeof agreedPct === "number"
+      ? `${agreedPct}% overlap with Hansen global reference data`
+      : "Compared against Hansen global reference data";
+    el("hansen-tab-summary").textContent = `${agreedLabel}${r.hansen_ver ? ` (${r.hansen_ver}, through ${r.last_year})` : ""}.`;
+    el("validation-scorecard-details").open = false;
     if (r.accImgRgba) {
       drawRgbaToCanvas(el("hansen-img"), r.width, r.height, r.accImgRgba);
     }
@@ -735,7 +839,7 @@ function cancelAnalysis() {
 
 function ensureWorker() {
   if (analysisWorker) return analysisWorker;
-  analysisWorker = new Worker("./js/worker.js?v=20");
+  analysisWorker = new Worker("./js/worker.js?v=21");
 
   analysisWorker.onmessage = (ev) => {
     const msg = ev.data;
@@ -1013,8 +1117,36 @@ function init() {
     );
     downloadBlob(geojson, "canopy_loss_detected.geojson", "application/geo+json");
   });
+  // Auto-expand collapsed result drawers when printing PDF reports
+  let priorDrawerStates = null;
+  const printDrawerIds = ["technical-details", "classification-rules-details", "validation-scorecard-details"];
+  const expandDrawersForPrint = () => {
+    if (!priorDrawerStates) {
+      priorDrawerStates = printDrawerIds.map((id) => {
+        const node = el(id);
+        return [id, node ? node.open : false];
+      });
+    }
+    for (const id of printDrawerIds) {
+      const node = el(id);
+      if (node && !node.classList.contains("hidden")) node.open = true;
+    }
+  };
+  const restoreDrawersAfterPrint = () => {
+    if (!priorDrawerStates) return;
+    for (const [id, wasOpen] of priorDrawerStates) {
+      const node = el(id);
+      if (node) node.open = wasOpen;
+    }
+    priorDrawerStates = null;
+  };
+  window.addEventListener("beforeprint", expandDrawersForPrint);
+  window.addEventListener("afterprint", restoreDrawersAfterPrint);
+
+  el("dl-png-pair").addEventListener("click", () => downloadBeforeAfterPair(lastResult));
   el("dl-print").addEventListener("click", () => {
     if (!lastResult) return;
+    expandDrawersForPrint();
     window.print();
   });
 
