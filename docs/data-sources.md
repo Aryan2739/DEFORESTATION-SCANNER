@@ -20,7 +20,12 @@ Deforestation Scanner combines open Earth observation archives, a lightweight re
   - Layer used: `lossyear` (annual Landsat 30 m forest loss year encoded as `1..25` for `2001..2025`).
   - License / attribution: Creative Commons Attribution 4.0 International (CC BY 4.0). Source portal: `https://glad.earthengine.app/view/global-forest-change`.
 
-## Hero Case Study Imagery
+## Globe and Case Study Imagery
+
+The region selector illustrates location only. Its textures are separate from the imagery used in a scan.
+
+- [NASA Earth Observatory, Blue Marble: Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-map/), July 2004. Produced by Reto Stöckli, NASA Goddard Space Flight Center. [4096 px derivative and processing notes](https://github.com/MaxwellLee/physics-lab/blob/main/assets/textures/SOURCES.md).
+- [Cloud texture](https://github.com/mrdoob/three.js/blob/r173/examples/textures/planets/earth_clouds_1024.png) from three.js r173. See the [license](../assets/three-LICENSE.txt).
 
 - **Hasdeo Arand (PEKB Coal Mine) Reference Comparison**
   - Published PlanetScope before/after frame pair (2016 vs. 2025) referenced from `https://sgveeravalli.com/blog/2025/hasdeoarand/`.
@@ -41,4 +46,4 @@ Deforestation Scanner combines open Earth observation archives, a lightweight re
 - `geotiff@3.0.5` (via jsDelivr CDN) for HTTP Range GeoTIFF reads inside the Web Worker.
 - `leaflet@1.9.4` and `leaflet-draw@1.0.4` (via unpkg CDN) for AOI drawing and interactive raster overlays.
 - `chart.js@4.4.4` (via jsDelivr CDN) for Annual Progression plots.
-- `IBM Plex Sans` and `IBM Plex Mono` (via Google Fonts).
+- `Inter`, `Instrument Serif` and `IBM Plex Mono` (via Google Fonts).

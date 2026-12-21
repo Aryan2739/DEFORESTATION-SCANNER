@@ -1,4 +1,9 @@
 .cache/
 __pycache__/
-assets/
+assets/*
+!assets/earth.jpg
+!assets/clouds.png
+!assets/stars.svg
+!assets/mark.svg
+!assets/three-LICENSE.txt
 brag-output/

@@ -19,8 +19,6 @@ const APP_CONFIG = {
   },
   max_area_by_res: GeoUtils.MAX_AREA_BY_RES,
   max_timeline_area_10m: GeoUtils.MAX_TIMELINE_AREA_10M,
-  hero_before_url: "https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-000.png",
-  hero_after_url: "https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-001.png",
 };
 
 const appConfig = APP_CONFIG;
@@ -81,9 +79,12 @@ function updateTelemetryStrip() {
   const area = GeoUtils.calcAreaKm2(currentBbox);
   const crs = GeoUtils.utmCrs(currentBbox);
   const [w, s, e, n] = currentBbox;
+  const coord = (n, positive, negative) => Math.abs(n).toFixed(4) + "°" + (n < 0 ? negative : positive);
+  el("map-place").textContent = appConfig.regions[el("region-preset").value]
+    ? el("region-preset").value : "Custom area";
   el("telemetry-text").innerHTML =
-    `<b>Area bounds</b> [${w.toFixed(4)}E, ${s.toFixed(4)}N, ${e.toFixed(4)}E, ${n.toFixed(4)}N] &nbsp;|&nbsp; ` +
-    `<b>Projection</b> ${crs} &nbsp;|&nbsp; <b>Footprint</b> ${area.toFixed(1)} km&sup2; (Limit at ${res}m: ${maxKm2} km&sup2;)`;
+    `<strong>${area.toFixed(1)} km²</strong> of ${maxKm2} km² &nbsp; · &nbsp; ${crs} &nbsp; · &nbsp; ` +
+    `${coord(w,"E","W")}, ${coord(s,"N","S")} to ${coord(e,"E","W")}, ${coord(n,"N","S")}`;
   const cLat = (s + n) / 2;
   const cLon = (w + e) / 2;
   const latStr = cLat.toFixed(4);
@@ -106,6 +107,7 @@ function syncInputsFromBbox() {
 }
 
 function initMap() {
+  if (!window.L?.Control?.Draw) return;
   if (map) {
     setTimeout(() => map.invalidateSize(), 100);
     return;
@@ -131,14 +133,14 @@ function initMap() {
   L.control.layers(
     { "Esri Satellite": esriSat, "OpenStreetMap Streets": osmStreets },
     { "Place Names & Labels": labels },
-    { collapsed: false }
+    { collapsed: true }
   ).addTo(map);
 
   aoiRect = L.rectangle([[s, w], [n, e]], {
-    color: "#267349",
+    color: "#c1fa82",
     weight: 2,
-    fillColor: "#267349",
-    fillOpacity: 0.12,
+    fillColor: "#c1fa82",
+    fillOpacity: 0.08,
   }).addTo(map);
 
   drawnItems = new L.FeatureGroup().addTo(map);
@@ -149,13 +151,14 @@ function initMap() {
       circle: false,
       marker: false,
       circlemarker: false,
-      rectangle: { shapeOptions: { color: "#1f5c3f", weight: 2 } },
+      rectangle: { shapeOptions: { color: "#c1fa82", weight: 2 } },
     },
     edit: { featureGroup: drawnItems, edit: false, remove: true },
   });
   map.addControl(drawControl);
 
   map.on(L.Draw.Event.CREATED, (ev) => {
+    el("region-preset").value = "Select on Map / Custom AOI";
     drawnItems.clearLayers();
     const b = ev.layer.getBounds();
     currentBbox = [
@@ -168,6 +171,7 @@ function initMap() {
   });
 
   map.on("click", (ev) => {
+    el("region-preset").value = "Select on Map / Custom AOI";
     const { lat, lng } = ev.latlng;
     currentBbox = [
       +(lng - 0.06).toFixed(4),
@@ -369,6 +373,8 @@ function drawRgbaToCanvas(canvas, width, height, rgba) {
 const LAYER_ORDER = ["baselineRgb", "targetRgb", "dndvi", "dnbr", "confidence", "hansen"];
 
 function clearResultMapOverlays() {
+  el("map-tools").classList.add("hidden");
+  el("map-key").classList.add("hidden");
   if (resultsMap) {
     for (const key of Object.keys(resultOverlayLayers)) {
       const layer = resultOverlayLayers[key];
@@ -454,6 +460,9 @@ function syncResultLayerVisibility() {
 
 async function populateResultMapOverlays(r) {
   clearResultMapOverlays();
+  if (!map) return;
+  el("map-tools").classList.remove("hidden");
+  el("map-key").classList.remove("hidden");
   const rMap = ensureResultsMap();
   const bounds = gridBoundsWgs84(r.transform, r.width, r.height, r.crs);
   const opacity = parseInt(el("map-opacity").value, 10) / 100;
@@ -676,6 +685,7 @@ function downloadBeforeAfterPair(r) {
 
 function renderResults(r) {
   lastResult = r;
+  el("map-report").classList.remove("hidden");
   el("empty-state").classList.add("hidden");
   el("results-section").classList.remove("hidden");
 
@@ -747,15 +757,15 @@ function renderResults(r) {
     updateTlFrame();
 
     if (tlChart) tlChart.destroy();
-    tlChart = new Chart(el("tl-chart"), {
+    if (window.Chart) tlChart = new Chart(el("tl-chart"), {
       type: "line",
       data: {
         labels: r.tl.years,
         datasets: [{
           label: `Cumulative Canopy Loss since ${yBefore} (ha)`,
           data: r.tl.ha,
-          borderColor: "#267349",
-          backgroundColor: "rgba(38,115,73,0.12)",
+          borderColor: "#c1fa82",
+          backgroundColor: "rgba(193,250,130,0.12)",
           fill: true,
           tension: 0.2,
         }],
@@ -816,6 +826,12 @@ function setRunningState(running) {
   const btn = el("run-btn");
   const cancelBtn = el("cancel-btn");
   btn.disabled = running;
+  el("run-sample-live-btn").disabled = running;
+  el("empty-state").classList.toggle("hidden", running || Boolean(lastResult));
+  el("report-link").href = running ? "#workspace" : "#results";
+  el("report-link").querySelector("span").textContent = running
+    ? "Scan in progress" : lastResult ? "View latest report" : "View sample report";
+  document.querySelector('.nav-links a[data-results]').href = running ? "#workspace" : "#results";
   btn.classList.toggle("is-scanning", running);
   btn.textContent = running ? "Running analysis..." : "Run analysis";
   if (cancelBtn) {
@@ -824,8 +840,8 @@ function setRunningState(running) {
     cancelBtn.textContent = "Cancel";
   }
   el("engine-status").innerHTML = running
-    ? "<i></i> PROCESSING IN BROWSER WORKER"
-    : "<i></i> ANALYSIS ENGINE READY";
+    ? "<i></i> Scanning imagery"
+    : "<i></i> Ready to scan";
   window.dispatchEvent(new CustomEvent("ds:scan-state", { detail: { running } }));
 }
 
@@ -883,7 +899,7 @@ function ensureWorker() {
       el("status-box").classList.add("hidden");
       renderResults(msg.result);
       setRunningState(false);
-      el("results-section").scrollIntoView({ behavior: "smooth" });
+      el("results-section").scrollIntoView();
       return;
     }
     if (msg.type === "error") {
@@ -960,9 +976,6 @@ function runAnalysis(profileOverride = null) {
     return;
   }
 
-  // Immediately dismiss Sample Result Preview once a real analysis starts
-  const emptyPreview = el("empty-state");
-  if (emptyPreview) emptyPreview.classList.add("hidden");
   clearResultMapOverlays();
   setRunningState(true);
   showStatus("Starting client-side Sentinel-2 L2A worker (AWS Earth Search)... Processing runs locally in your browser.");
@@ -989,8 +1002,6 @@ function downloadBlob(content, filename, mime) {
 }
 
 function init() {
-  el("hero-before").src = appConfig.hero_before_url;
-  el("hero-after").src = appConfig.hero_after_url;
   el("y1").max = appConfig.current_year;
   el("y2").max = appConfig.current_year;
   el("footer-copy").innerHTML = `&copy; ${appConfig.current_year} ${appConfig.app_name}`;
@@ -1098,7 +1109,7 @@ function init() {
       updateMonthLabel();
       el("hansen-year-note").classList.add("hidden");
       syncInputsFromBbox();
-      el("workspace").scrollIntoView({ behavior: "smooth" });
+      el("workspace").scrollIntoView();
       runAnalysis();
     });
   }
@@ -1111,7 +1122,7 @@ function init() {
       btn.classList.add("active");
       el(`tab-${btn.dataset.tab}`).classList.add("active");
       if (btn.dataset.tab === "map" && map) {
-        el("workspace").scrollIntoView({ behavior: "smooth" });
+        el("workspace").scrollIntoView();
         setTimeout(() => {
           map.invalidateSize();
           if (resultsBoundsRect) {
@@ -1225,8 +1236,16 @@ function init() {
   if (isTouchMobileViewport()) {
     el("res").value = "40";
   }
+  if (!window.L?.Control?.Draw) {
+    syncInputsFromBbox();
+    el("map").textContent = "Map unavailable. Select a region or enter coordinates in Advanced settings.";
+    return;
+  }
   initMap();
   syncInputsFromBbox();
+  if ("ResizeObserver" in window) {
+    new ResizeObserver(() => map.invalidateSize({ pan: false })).observe(el("map"));
+  }
   updateAdvancedSummary();
   setTimeout(() => { if (map) map.invalidateSize(); }, 250);
   let mapResizeTimer = null;
