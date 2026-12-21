@@ -14,12 +14,22 @@
   };
 
   function roundTo(val, digits) {
+    if (!Number.isFinite(val)) return 0;
     const p = 10 ** digits;
     return Math.round(val * p) / p;
   }
 
+  // Normalized difference ratio (a - b) / (a + b) guarded against NaN/Infinity and near-zero denominators.
+  function safeNormalizedDiff(a, b) {
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return 0.0;
+    const denom = a + b;
+    if (!Number.isFinite(denom) || Math.abs(denom) < 1e-6) return 0.0;
+    const ratio = (a - b) / denom;
+    return Number.isFinite(ratio) ? ratio : 0.0;
+  }
+
   function getThresholds(minDrop) {
-    const md = Number(minDrop);
+    const md = Number.isFinite(Number(minDrop)) && Number(minDrop) > 0 ? Number(minDrop) : 0.22;
     return {
       primary_ndvi_drop: roundTo(md, 3),
       primary_nbr_drop: roundTo(md * 0.65, 3),
@@ -72,12 +82,13 @@
     let refAgreedMod = 0;
     let refAgreedHigh = 0;
 
+    const safeHaPx = Number.isFinite(haPx) && haPx > 0 ? haPx : 0;
     for (let i = 0; i < n; i++) {
-      if (!lossMask[i]) continue;
+      if (!lossMask || !lossMask[i]) continue;
       totalCount += 1;
 
-      const dN = ndviDrop[i];
-      const dB = nbrDrop[i];
+      const dN = ndviDrop && Number.isFinite(ndviDrop[i]) ? ndviDrop[i] : 0;
+      const dB = nbrDrop && Number.isFinite(nbrDrop[i]) ? nbrDrop[i] : 0;
       const hasMultiIndex = dN > th.primary_ndvi_drop && dB > th.moderate_nbr_drop;
       const hasElevatedDrop = dN > th.high_ndvi_drop && dB > th.high_nbr_drop;
 
@@ -89,10 +100,12 @@
         let seenRecoveryAfterLoss = false;
         for (let t = 0; t < tLen; t++) {
           const entry = timelineHistory[t];
+          if (!entry) continue;
           const flagged = Boolean(entry.loss && entry.loss[i]);
           const valid = !entry.validMask || Boolean(entry.validMask[i]);
+          const yrNdviDrop = entry.ndviDrop ? entry.ndviDrop[i] : NaN;
           const ndviRebound =
-            entry.ndviDrop && valid && entry.ndviDrop[i] < th.primary_ndvi_drop * 0.5;
+            valid && Number.isFinite(yrNdviDrop) && yrNdviDrop < th.primary_ndvi_drop * 0.5;
 
           if (seenLoss && ((!flagged && valid) || ndviRebound)) {
             seenRecoveryAfterLoss = true;
@@ -104,10 +117,17 @@
         recovered = seenRecoveryAfterLoss;
         const prevEntry = timelineHistory[tLen - 2];
         const lastEntry = timelineHistory[tLen - 1];
+        const isConsecutiveYear =
+          prevEntry &&
+          lastEntry &&
+          (!Number.isInteger(prevEntry.year) ||
+            !Number.isInteger(lastEntry.year) ||
+            lastEntry.year - prevEntry.year === 1);
         persistedConsecutive =
           !recovered &&
-          Boolean(prevEntry.loss && prevEntry.loss[i]) &&
-          Boolean(lastEntry.loss && lastEntry.loss[i]);
+          Boolean(isConsecutiveYear) &&
+          Boolean(prevEntry && prevEntry.loss && prevEntry.loss[i]) &&
+          Boolean(lastEntry && lastEntry.loss && lastEntry.loss[i]);
       }
 
       if (recovered) recoveredCount += 1;
@@ -138,10 +158,10 @@
     const modPct = totalCount > 0 ? roundTo((100 * modCount) / totalCount, 1) : 0;
     const highPct = totalCount > 0 ? roundTo(Math.max(0, 100 - lowPct - modPct), 1) : 0;
 
-    const totalHa = roundTo(totalCount * haPx, 1);
-    const lowHa = roundTo(lowCount * haPx, 1);
-    const modHa = roundTo(modCount * haPx, 1);
-    const highHa = roundTo(highCount * haPx, 1);
+    const totalHa = roundTo(totalCount * safeHaPx, 1);
+    const lowHa = roundTo(lowCount * safeHaPx, 1);
+    const modHa = roundTo(modCount * safeHaPx, 1);
+    const highHa = roundTo(highCount * safeHaPx, 1);
 
     const rules = {
       low: `dNDVI drop without strong dNBR agreement (dNBR <= ${th.moderate_nbr_drop}), or shows vegetation recovery in a subsequent timeline year.`,
@@ -168,13 +188,13 @@
         ? {
             note: "Subset of detected canopy loss overlapping Hansen strict loss (reported separately; never added to tier totals).",
             agreed_pixels: refAgreedTotal,
-            agreed_ha: roundTo(refAgreedTotal * haPx, 1),
+            agreed_ha: roundTo(refAgreedTotal * safeHaPx, 1),
             agreed_pct_of_detected:
               totalCount > 0 ? roundTo((100 * refAgreedTotal) / totalCount, 1) : 0,
             by_tier_ha: {
-              low: roundTo(refAgreedLow * haPx, 1),
-              moderate: roundTo(refAgreedMod * haPx, 1),
-              high: roundTo(refAgreedHigh * haPx, 1),
+              low: roundTo(refAgreedLow * safeHaPx, 1),
+              moderate: roundTo(refAgreedMod * safeHaPx, 1),
+              high: roundTo(refAgreedHigh * safeHaPx, 1),
             },
           }
         : null,
@@ -264,6 +284,7 @@
     TIER_MODERATE,
     TIER_HIGH,
     TIER_COLORS,
+    safeNormalizedDiff,
     getThresholds,
     classifyConfidence,
     makeConfidenceOverlayRgba,

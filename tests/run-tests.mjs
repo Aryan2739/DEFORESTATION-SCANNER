@@ -14,6 +14,7 @@ function runSyntaxChecks() {
     "app.js",
     "js/geo.js",
     "js/confidence.js",
+    "js/idb-cache.js",
     "js/exports.js",
     "js/worker.js",
     "functions/api/hansen.js",
@@ -172,12 +173,156 @@ function runGeoTests() {
     G.validateRunParams([79.1, 19.6, 79.45, 19.95], 2017, 2024, 10, 12, 40, false, today)[0].includes("900 km²")
   );
 
+  // Invalid, inverted, out-of-range, NaN, and zero-area bounding boxes
+  assert.ok(G.validateRunParams([NaN, 22, 82, 23], 2017, 2024, 10, 12, 20, false, today)[0].includes("valid numbers"));
+  assert.ok(G.validateRunParams([190, 22, 191, 23], 2017, 2024, 10, 12, 20, false, today)[0].includes("out of range"));
+  assert.ok(G.validateRunParams([82, -95, 83, -91], 2017, 2024, 10, 12, 20, false, today)[0].includes("out of range"));
+  assert.ok(G.validateRunParams([82.9, 22.8, 82.7, 22.9], 2017, 2024, 10, 12, 20, false, today)[0].includes("inverted"));
+  assert.ok(G.validateRunParams([82.8, 22.9, 82.9, 22.7], 2017, 2024, 10, 12, 20, false, today)[0].includes("inverted"));
+  assert.ok(G.validateRunParams([82.8, 22.8, 82.8, 22.9], 2017, 2024, 10, 12, 20, false, today)[0].includes("zero-area"));
+  assert.ok(G.validateRunParams([82.8, 22.8, 82.8005, 22.8005], 2017, 2024, 10, 12, 20, false, today)[0].includes("0.1 km²"));
+  assert.equal(G.calcAreaKm2([190, 22, 191, 23]), 0);
+  assert.equal(G.calcAreaKm2([82.9, 22.8, 82.7, 22.9]), 0);
+
   // UTM round-trip precision (< 0.0001 deg)
   const [x, y] = G.latLonToUtm(22.825, 82.81, 44, true);
   const [lat, lon] = G.utmToLatLon(x, y, 44, true);
   assert.ok(Math.abs(lat - 22.825) < 1e-5 && Math.abs(lon - 82.81) < 1e-5);
   assert.equal(G.utmCrs([-63.5, -10.75, -63.4, -10.65]), "EPSG:32720");
-  console.log("PASS js/geo.js validation limits and UTM round-trip");
+  console.log("PASS js/geo.js validation limits, invalid bboxes, and UTM round-trip");
+}
+
+function runSpectralAndEdgeCaseTests() {
+  const C = require(path.join(ROOT, "js/confidence.js"));
+  const E = require(path.join(ROOT, "js/exports.js"));
+
+  // NDVI/NBR/NDWI zero-denominator & NaN/Infinity guards
+  assert.equal(C.safeNormalizedDiff(0, 0), 0);
+  assert.equal(C.safeNormalizedDiff(-1e-6, 1e-6), 0);
+  assert.equal(C.safeNormalizedDiff(NaN, 0.3), 0);
+  assert.equal(C.safeNormalizedDiff(0.4, Infinity), 0);
+  assert.ok(Math.abs(C.safeNormalizedDiff(0.5, 0.1) - (0.4 / 0.6)) < 1e-9);
+
+  // Skipped intermediate year (2022 -> 2024 gap) must NOT count as consecutive-year persistence
+  const gapHistory = [
+    { year: 2022, loss: new Uint8Array([1]), validMask: new Uint8Array([1]), ndviDrop: new Float32Array([0.25]) },
+    { year: 2024, loss: new Uint8Array([1]), validMask: new Uint8Array([1]), ndviDrop: new Float32Array([0.25]) },
+  ];
+  const gapRes = C.classifyConfidence({
+    lossMask: new Uint8Array([1]),
+    ndviDrop: new Float32Array([0.25]),
+    nbrDrop: new Float32Array([0.22]),
+    width: 1,
+    height: 1,
+    haPx: 0.16,
+    minDrop: 0.22,
+    timelineHistory: gapHistory,
+  });
+  assert.equal(gapRes.tiers[0], C.TIER_MODERATE, "Skipped intermediate year must not promote to High");
+  assert.equal(gapRes.summary.persistent_pixels, 0);
+
+  // All-cloud / no-data mask produces zero NaN values
+  const allMasked = C.classifyConfidence({
+    lossMask: new Uint8Array(9),
+    ndviDrop: new Float32Array(9).fill(NaN),
+    nbrDrop: new Float32Array(9).fill(Infinity),
+    width: 3,
+    height: 3,
+    haPx: 0.04,
+    minDrop: 0.22,
+    hansenStrict: new Uint8Array(9),
+  });
+  assert.equal(allMasked.summary.total_ha, 0);
+  assert.equal(allMasked.summary.tiers.low.pct, 0);
+  assert.equal(allMasked.summary.reference_agreement.agreed_pct_of_detected, 0);
+
+  // Single-pixel GeoJSON edge case
+  const singleGj = JSON.parse(E.maskToGeoJson(new Uint8Array([1]), 1, 1, [500000, 2500000, 40, -40], "EPSG:32644", 0.16));
+  assert.equal(singleGj.features.length, 1);
+  console.log("PASS spectral guards, skipped-year gap, all-masked, and 1x1 edge cases");
+}
+
+async function runIdbCacheTests() {
+  const { createCompositeIdbCache } = require(path.join(ROOT, "js/idb-cache.js"));
+
+  // 1. Unavailable / missing indexedDB -> silent fallback
+  const noIdb = createCompositeIdbCache({ indexedDB: undefined });
+  assert.equal(await noIdb.get("k"), null);
+  assert.equal(await noIdb.set("k", { ok: true }), false);
+  assert.equal(await noIdb.count(), 0);
+
+  // 2. Throwing open() (Safari private mode SecurityError) -> silent fallback
+  const throwingIdb = createCompositeIdbCache({
+    indexedDB: { open() { throw new Error("SecurityError"); } },
+  });
+  assert.equal(await throwingIdb.get("k"), null);
+  assert.equal(await throwingIdb.set("k", { ok: true }), false);
+
+  // 3. In-memory fake IndexedDB testing hit/miss, schema invalidation, and strict LRU cap (max 6)
+  const records = new Map();
+  let simulateQuota = false;
+  const makeReq = (executor) => {
+    const req = { onsuccess: null, onerror: null, result: undefined };
+    queueMicrotask(() => {
+      try {
+        req.result = executor();
+        if (req.onsuccess) req.onsuccess();
+      } catch {
+        if (req.onerror) req.onerror();
+      }
+    });
+    return req;
+  };
+  const fakeDb = {
+    objectStoreNames: { contains: () => true },
+    transaction() {
+      const tx = { oncomplete: null, onerror: null, onabort: null };
+      const store = {
+        get: (k) => makeReq(() => records.get(k)),
+        put: (v) => makeReq(() => {
+          if (simulateQuota) throw new Error("QuotaExceededError");
+          records.set(v.key, v);
+          return v.key;
+        }),
+        delete: (k) => makeReq(() => { records.delete(k); }),
+        getAll: () => makeReq(() => [...records.values()]),
+        count: () => makeReq(() => records.size),
+      };
+      tx.objectStore = () => store;
+      queueMicrotask(() => { if (tx.oncomplete) tx.oncomplete(); });
+      return tx;
+    },
+  };
+  const fakeIdb = {
+    open() {
+      const req = { onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null, result: fakeDb };
+      queueMicrotask(() => {
+        if (req.onupgradeneeded) req.onupgradeneeded();
+        if (req.onsuccess) req.onsuccess();
+      });
+      return req;
+    },
+  };
+
+  const cache = createCompositeIdbCache({ indexedDB: fakeIdb, maxEntries: 6, schemaVersion: 1 });
+  for (let i = 0; i < 8; i++) {
+    await cache.set(`k${i}`, { idx: i });
+    await new Promise((r) => setTimeout(r, 4));
+  }
+  assert.equal(await cache.count(), 6, "Expected strict LRU cap of 6 entries");
+  assert.equal(await cache.get("k0"), null, "Oldest entry k0 should be evicted");
+  assert.equal(await cache.get("k1"), null, "Second oldest entry k1 should be evicted");
+  assert.deepEqual(await cache.get("k7"), { idx: 7 });
+
+  // Schema mismatch auto-invalidates entry
+  records.set("stale", { key: "stale", schemaVersion: 0, lastAccessed: Date.now(), value: { old: true } });
+  assert.equal(await cache.get("stale"), null);
+  assert.equal(records.has("stale"), false);
+
+  // Quota error returns false without throwing
+  simulateQuota = true;
+  assert.equal(await cache.set("kQuota", { big: true }), false);
+  console.log("PASS js/idb-cache.js LRU cap, schema invalidation, and safe fallbacks");
 }
 
 function runConfidenceTests() {
@@ -377,20 +522,36 @@ function runRepoHygieneTests() {
   for (const banned of ["device-mode-banner", "unlock-limits-link", "detectDeviceProfile", "CONSTRAINED_MAX_AREA_KM2"]) {
     assert.ok(!(html + css + appJs + workerJs).includes(banned), `Found removed identifier: ${banned}`);
   }
-  assert.ok(html.includes("styles.css?v=19"));
-  assert.ok(html.includes("js/geo.js?v=19"));
-  assert.ok(html.includes("js/confidence.js?v=19"));
-  assert.ok(html.includes("js/exports.js?v=19"));
-  assert.ok(html.includes("app.js?v=19"));
-  assert.ok(appJs.includes("./js/worker.js?v=19"));
-  assert.ok(workerJs.includes("./geo.js?v=19"));
-  assert.ok(workerJs.includes("./confidence.js?v=19"));
-  console.log("PASS repo hygiene, copy, and ?v=19 cache-busters");
+  assert.ok(html.includes("styles.css?v=20"));
+  assert.ok(html.includes("js/geo.js?v=20"));
+  assert.ok(html.includes("js/confidence.js?v=20"));
+  assert.ok(html.includes("js/exports.js?v=20"));
+  assert.ok(html.includes("app.js?v=20"));
+  assert.ok(appJs.includes("./js/worker.js?v=20"));
+  assert.ok(workerJs.includes("./geo.js?v=20"));
+  assert.ok(workerJs.includes("./confidence.js?v=20"));
+  assert.ok(workerJs.includes("./idb-cache.js?v=20"));
+
+  // Confirm legacy files archived cleanly and docs contain no emojis or em/en dashes
+  for (const archived of ["server.py", "analysis.py", "exports.py", "test_analysis.py", "Dockerfile", "requirements.txt", ".dockerignore"]) {
+    assert.ok(!fs.existsSync(path.join(ROOT, archived)), `Legacy file still at root: ${archived}`);
+    assert.ok(fs.existsSync(path.join(ROOT, "legacy", archived)), `Legacy file missing from legacy/: ${archived}`);
+  }
+  assert.ok(fs.existsSync(path.join(ROOT, "legacy/README.md")));
+  for (const doc of ["docs/methodology.md", "docs/data-sources.md", "docs/privacy.md"]) {
+    const content = fs.readFileSync(path.join(ROOT, doc), "utf8");
+    assert.ok(!content.includes("\u2014") && !content.includes("\u2013"), `Dash found in ${doc}`);
+    assert.ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(content), `Emoji found in ${doc}`);
+  }
+  assert.ok(!(html + appJs + workerJs).includes("legacy/"));
+  console.log("PASS repo hygiene, legacy archive, docs, and ?v=20 cache-busters");
 }
 
 runSyntaxChecks();
 await runHansenProxyTests();
 runGeoTests();
+runSpectralAndEdgeCaseTests();
+await runIdbCacheTests();
 runConfidenceTests();
 runExportsTests();
 runRepoHygieneTests();

@@ -2,8 +2,9 @@
 "use strict";
 
 importScripts("https://cdn.jsdelivr.net/npm/geotiff@3.0.5/dist-browser/geotiff.js");
-importScripts("./geo.js?v=19");
-importScripts("./confidence.js?v=19");
+importScripts("./geo.js?v=20");
+importScripts("./confidence.js?v=20");
+importScripts("./idb-cache.js?v=20");
 
 const STAC_SEARCH_URL = "https://earth-search.aws.element84.com/v1/search";
 const BAD_SCL = new Uint8Array(256);
@@ -19,6 +20,7 @@ const DEFAULT_HANSEN_CACHE_SIZE = 256;
 const MONTH_LABELS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 let compositeCacheLimit = DEFAULT_COMPOSITE_CACHE_LIMIT;
 const compositeCache = new Map();
+const idbCompositeCache = IdbCacheUtils.createCompositeIdbCache({ maxEntries: 6 });
 let activeAbortController = null;
 let activeWorkerRequestId = null;
 
@@ -95,6 +97,7 @@ function postProgress(requestId, message) {
 
 function getCacheKey(bbox, year, m1, m2, maxCloud, res) {
   return [
+    `v${IdbCacheUtils.CACHE_SCHEMA_VERSION}`,
     bbox.map((v) => v.toFixed(5)).join(","),
     year,
     m1,
@@ -102,6 +105,18 @@ function getCacheKey(bbox, year, m1, m2, maxCloud, res) {
     maxCloud,
     res,
   ].join("|");
+}
+
+async function cacheGetWithIdb(key) {
+  const mem = cacheGet(key);
+  if (mem) return mem;
+  const persisted = await idbCompositeCache.get(key);
+  if (persisted && persisted.rgbU8 && persisted.ndvi && persisted.nbr && persisted.validMask) {
+    ensureCacheRoom(key);
+    cacheSet(key, persisted);
+    return persisted;
+  }
+  return null;
 }
 
 function cacheGet(key) {
@@ -714,7 +729,7 @@ async function buildComposite(
 ) {
   throwIfAborted(signal);
   const key = getCacheKey(bbox, year, m1, m2, maxCloud, res);
-  const cached = cacheGet(key);
+  const cached = await cacheGetWithIdb(key);
   if (cached) {
     postProgress(requestId, `Using cached Sentinel-2 L2A composite for ${year}...`);
     return cached;
@@ -812,6 +827,14 @@ async function buildComposite(
   try {
     await Promise.all(Array.from({ length: poolSize }, () => runSceneWorker()));
   } catch (err) {
+    for (let i = 0; i < sampledByIdx.length; i++) {
+      const s = sampledByIdx[i];
+      if (s) {
+        s.green = s.red = s.nir = s.swir22 = null;
+        s.visR = s.visG = s.visB = s.visValid = null;
+      }
+      sampledByIdx[i] = null;
+    }
     sampledByIdx.length = 0;
     throw err;
   }
@@ -892,15 +915,12 @@ async function buildComposite(
       vb = vc === 0 ? 0 : Math.round(medianOfSorted(vTmp, vc));
     }
 
-    const valid = !Number.isNaN(nir) && !Number.isNaN(r);
+    const valid = Number.isFinite(nir) && Number.isFinite(r);
     validMask[i] = valid ? 1 : 0;
 
-    const vNdvi = (nir - r) / (nir + r + 1e-6);
-    const vNbr = (nir - sw2) / (nir + sw2 + 1e-6);
-    const vNdwi = (g - nir) / (g + nir + 1e-6);
-    ndvi[i] = Number.isFinite(vNdvi) ? vNdvi : 0.0;
-    nbr[i] = Number.isFinite(vNbr) ? vNbr : 0.0;
-    ndwi[i] = Number.isFinite(vNdwi) ? vNdwi : 0.0;
+    ndvi[i] = valid ? ConfidenceUtils.safeNormalizedDiff(nir, r) : 0.0;
+    nbr[i] = valid ? ConfidenceUtils.safeNormalizedDiff(nir, sw2) : 0.0;
+    ndwi[i] = valid ? ConfidenceUtils.safeNormalizedDiff(g, nir) : 0.0;
 
     const o = i * 3;
     rgbU8[o] = vr;
@@ -949,6 +969,8 @@ async function buildComposite(
     transform: grid.transform,
   };
   cacheSet(key, comp);
+  // Persist finished composite to IndexedDB (best effort; silent fallback on private browsing / quota errors)
+  await idbCompositeCache.set(key, comp);
   return comp;
 }
 
@@ -1549,7 +1571,7 @@ async function runAnalysis(req, signal) {
   postProgress(requestId, `Checking Sentinel-2 scene availability for ${allYears.join(", ")}...`);
   const preflightResults = await Promise.all(
     allYears.map(async (yr) => {
-      const cached = cacheGet(getCacheKey(bbox, yr, req.m1, req.m2, req.max_cloud, req.res));
+      const cached = await cacheGetWithIdb(getCacheKey(bbox, yr, req.m1, req.m2, req.max_cloud, req.res));
       if (cached) {
         return { year: yr, cached: true, items: null, effectiveCloud: req.max_cloud, cloudNote: cached.cloudNote };
       }
@@ -1687,10 +1709,11 @@ async function runAnalysis(req, signal) {
   const rgbBRgba = rgbU8ToRgba(baseComp.rgbU8, baseComp.width, finalWidth, finalHeight);
   const { numPatches, majorClearings } = labelConnectedPatches(finalLoss, finalWidth, finalHeight, haPx);
 
-  const lossHa = tlHa[tlHa.length - 1];
-  const forestHa = finalForestCount * haPx;
-  const pctLoss = roundTo((100.0 * lossHa) / Math.max(forestHa, 1.0), 2);
-  const co2 = lossHa * req.biomass * 0.47 * 3.67;
+  const lossHa = tlHa.length > 0 ? tlHa[tlHa.length - 1] : 0;
+  const forestHa = Number.isFinite(finalForestCount * haPx) ? finalForestCount * haPx : 0;
+  const pctLoss = forestHa > 0 ? roundTo((100.0 * lossHa) / Math.max(forestHa, 1.0), 2) : 0;
+  const co2Raw = lossHa * req.biomass * 0.47 * 3.67;
+  const co2 = Number.isFinite(co2Raw) ? co2Raw : 0;
 
   const [west, south, east, north] = bbox;
   const regionLabel =
@@ -1776,36 +1799,45 @@ async function runAnalysis(req, signal) {
     }
   }
 
-  const confRes = ConfidenceUtils.classifyConfidence({
-    lossMask: finalLoss,
-    ndviDrop,
-    nbrDrop,
-    width: finalWidth,
-    height: finalHeight,
-    haPx,
-    minDrop: req.min_drop,
-    timelineHistory,
-    hansenStrict: hansenStrictForConf,
-  });
-  const confidence = confRes.summary;
-  const confRgba = ConfidenceUtils.makeConfidenceOverlayRgba(confRes.tiers, finalWidth, finalHeight);
-  const dndviRgba = ConfidenceUtils.makeChangeHeatmapRgba(ndviDrop, pairValid, finalWidth, finalHeight, "dndvi");
-  const dnbrRgba = ConfidenceUtils.makeChangeHeatmapRgba(nbrDrop, pairValid, finalWidth, finalHeight, "dnbr");
-
-  // Explicitly release temporary change/confidence/timeline arrays
-  hansenStrictForConf = null;
-  pairValid = null;
-  ndviDrop = null;
-  nbrDrop = null;
-  confRes.tiers = null;
-  if (timelineHistory) {
-    for (let i = 0; i < timelineHistory.length; i++) {
-      timelineHistory[i].loss = null;
-      timelineHistory[i].validMask = null;
-      timelineHistory[i].ndviDrop = null;
-      timelineHistory[i] = null;
+  let confRes;
+  let confidence;
+  let confRgba;
+  let dndviRgba;
+  let dnbrRgba;
+  try {
+    confRes = ConfidenceUtils.classifyConfidence({
+      lossMask: finalLoss,
+      ndviDrop,
+      nbrDrop,
+      width: finalWidth,
+      height: finalHeight,
+      haPx,
+      minDrop: req.min_drop,
+      timelineHistory,
+      hansenStrict: hansenStrictForConf,
+    });
+    confidence = confRes.summary;
+    confRgba = ConfidenceUtils.makeConfidenceOverlayRgba(confRes.tiers, finalWidth, finalHeight);
+    dndviRgba = ConfidenceUtils.makeChangeHeatmapRgba(ndviDrop, pairValid, finalWidth, finalHeight, "dndvi");
+    dnbrRgba = ConfidenceUtils.makeChangeHeatmapRgba(nbrDrop, pairValid, finalWidth, finalHeight, "dnbr");
+  } finally {
+    // Explicitly release temporary change/confidence/timeline arrays even on error
+    hansenStrictForConf = null;
+    pairValid = null;
+    ndviDrop = null;
+    nbrDrop = null;
+    if (confRes) confRes.tiers = null;
+    if (timelineHistory) {
+      for (let i = 0; i < timelineHistory.length; i++) {
+        if (timelineHistory[i]) {
+          timelineHistory[i].loss = null;
+          timelineHistory[i].validMask = null;
+          timelineHistory[i].ndviDrop = null;
+          timelineHistory[i] = null;
+        }
+      }
+      timelineHistory.length = 0;
     }
-    timelineHistory.length = 0;
   }
 
   const hansenDatasetLabel = !req.check_acc

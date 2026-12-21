@@ -196,12 +196,17 @@
   }
 
   function calcAreaKm2(bbox) {
+    if (!Array.isArray(bbox) || bbox.length < 4) return 0.0;
     const [west, south, east, north] = bbox;
     if (
       !Number.isFinite(west) ||
       !Number.isFinite(south) ||
       !Number.isFinite(east) ||
       !Number.isFinite(north) ||
+      west < -180.0 || west > 180.0 ||
+      east < -180.0 || east > 180.0 ||
+      south < -90.0 || south > 90.0 ||
+      north < -90.0 || north > 90.0 ||
       east <= west ||
       north <= south
     ) {
@@ -210,7 +215,8 @@
     const latRad = ((south + north) / 2.0) * DEG2RAD;
     const wKm = (east - west) * 111.32 * Math.cos(latRad);
     const hKm = (north - south) * 110.57;
-    return Math.max(0.0, wKm * hKm);
+    const area = wKm * hKm;
+    return Number.isFinite(area) ? Math.max(0.0, area) : 0.0;
   }
 
   function parseCoordsOrUrl(urlOrText) {
@@ -244,16 +250,38 @@
     const curDay = now.getDate();
 
     const errors = [];
-    const km2 = calcAreaKm2(bbox);
     const maxKm2 = MAX_AREA_BY_RES[res] || 500.0;
+    const hasCoords = Array.isArray(bbox) && bbox.length >= 4;
+    const [west, south, east, north] = hasCoords ? bbox : [NaN, NaN, NaN, NaN];
+    const coordsFinite =
+      Number.isFinite(west) &&
+      Number.isFinite(south) &&
+      Number.isFinite(east) &&
+      Number.isFinite(north);
+    const coordsInRange =
+      coordsFinite &&
+      west >= -180.0 && west <= 180.0 &&
+      east >= -180.0 && east <= 180.0 &&
+      south >= -90.0 && south <= 90.0 &&
+      north >= -90.0 && north <= 90.0;
 
-    if (km2 <= 0.1) {
-      errors.push("Selected bounding box is invalid or smaller than 0.1 km².");
-    } else if (km2 > maxKm2) {
-      errors.push(
-        `Selected area is ${km2.toFixed(1)} km², which exceeds the ${maxKm2.toFixed(0)} km² ` +
-        `limit for ${res} m resolution. Switch to 20 m / 40 m resolution or draw a smaller box.`
-      );
+    let km2 = 0.0;
+    if (!coordsFinite) {
+      errors.push("Bounding box coordinates must be valid numbers.");
+    } else if (!coordsInRange) {
+      errors.push("Bounding box coordinates are out of range (longitude -180 to 180, latitude -90 to 90).");
+    } else if (east <= west || north <= south) {
+      errors.push("Bounding box is inverted or zero-area (East must exceed West, and North must exceed South).");
+    } else {
+      km2 = calcAreaKm2(bbox);
+      if (km2 <= 0.1) {
+        errors.push("Selected bounding box is smaller than 0.1 km².");
+      } else if (km2 > maxKm2) {
+        errors.push(
+          `Selected area is ${km2.toFixed(1)} km², which exceeds the ${maxKm2.toFixed(0)} km² ` +
+          `limit for ${res} m resolution. Switch to 20 m / 40 m resolution or draw a smaller box.`
+        );
+      }
     }
 
     if (res === 10 && timeline && km2 > MAX_TIMELINE_AREA_10M) {

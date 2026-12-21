@@ -85,11 +85,12 @@
   }
 
   function makeMarkdown(r, story) {
-    const f = r.facts;
+    const f = r?.facts || {};
+    const yLabel = Array.isArray(r?.years) && r.years.length >= 2 ? `${r.years[0]} vs ${r.years[1]}` : "N/A";
     const lines = [
-      `# Spectral Canopy Loss Report: ${f.region}`,
+      `# Spectral Canopy Loss Report: ${f.region || "Unknown Region"}`,
       "",
-      `Comparison (${r.years[0]} vs ${r.years[1]}) via Sentinel-2 L2A multi-spectral composites.`,
+      `Comparison (${yLabel}) via Sentinel-2 L2A multi-spectral composites.`,
       "",
       "## Key Telemetry",
       "",
@@ -392,8 +393,8 @@
       }
     }
 
-    const pixelHa = +Number(haPx).toFixed(4);
-    const features = outers.map((poly) => {
+    const pixelHa = Number.isFinite(Number(haPx)) ? +Number(haPx).toFixed(4) : 0;
+    const features = (!lossMask || width <= 0 || height <= 0) ? [] : outers.map((poly) => {
       const coords = [projectRingToWgs84(poly.ring, transform, crs)];
       for (let h = 0; h < poly.holes.length; h++) {
         coords.push(projectRingToWgs84(poly.holes[h], transform, crs));

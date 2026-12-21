@@ -735,7 +735,7 @@ function cancelAnalysis() {
 
 function ensureWorker() {
   if (analysisWorker) return analysisWorker;
-  analysisWorker = new Worker("./js/worker.js?v=19");
+  analysisWorker = new Worker("./js/worker.js?v=20");
 
   analysisWorker.onmessage = (ev) => {
     const msg = ev.data;
