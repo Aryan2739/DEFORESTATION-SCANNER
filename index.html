@@ -21,7 +21,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
-  <link rel="stylesheet" href="styles.css?v=18" />
+  <link rel="stylesheet" href="styles.css?v=19" />
 </head>
 <body>
   <!-- HERO -->
@@ -203,6 +203,12 @@
 
     <!-- RESULTS -->
     <section id="results-section" class="hidden">
+      <div id="print-report-header" class="print-only">
+        <div class="print-kicker">DEFORESTATION SCANNER | SPECTRAL CANOPY LOSS REPORT</div>
+        <h2 id="print-report-title" class="print-title">Canopy Loss Analysis</h2>
+        <div id="print-report-meta" class="print-meta"></div>
+      </div>
+
       <div id="warnings-container"></div>
 
       <div class="metrics-grid">
@@ -224,9 +230,29 @@
         <dl class="info-meta-grid" id="analysis-info-grid"></dl>
       </section>
 
+      <section class="confidence-card hidden" id="confidence-card" aria-label="Rule-Based Confidence Breakdown">
+        <div class="p-label">Rule-Based Confidence Breakdown<span class="p-state" id="conf-mode-badge">SINGLE PAIR</span></div>
+        <p class="field-caption conf-note" id="conf-note"></p>
+        <div class="conf-table-wrap">
+          <table class="conf-table">
+            <thead>
+              <tr>
+                <th>Tier</th>
+                <th>Area (ha)</th>
+                <th>Share (%)</th>
+                <th>Rule</th>
+              </tr>
+            </thead>
+            <tbody id="conf-table-body"></tbody>
+          </table>
+        </div>
+        <div class="conf-ref-row hidden" id="conf-ref-row"></div>
+      </section>
+
       <!-- TABS -->
       <div class="tabs-bar" id="tabs-bar">
         <button class="tab-btn active" data-tab="overlay">Canopy Loss Overlay</button>
+        <button class="tab-btn" data-tab="map" id="tab-btn-map">Interactive Map</button>
         <button class="tab-btn" data-tab="split">Split Comparison</button>
         <button class="tab-btn hidden" data-tab="timeline" id="tab-btn-timeline">Annual Progression</button>
         <button class="tab-btn hidden" data-tab="hansen" id="tab-btn-hansen">Hansen GFC Validation</button>
@@ -236,6 +262,31 @@
       <div class="tab-panel active" id="tab-overlay">
         <canvas id="overlay-img" class="result-img" aria-label="Canopy loss overlay"></canvas>
         <p class="img-caption" id="overlay-caption"></p>
+      </div>
+
+      <div class="tab-panel" id="tab-map">
+        <div class="map-controls-bar">
+          <div class="layer-toggles" id="layer-toggles" role="group" aria-label="Raster overlay layers">
+            <label class="check-label"><input type="checkbox" data-layer="baselineRgb" /> Baseline RGB</label>
+            <label class="check-label"><input type="checkbox" data-layer="targetRgb" checked /> Target RGB</label>
+            <label class="check-label"><input type="checkbox" data-layer="dndvi" /> dNDVI Heatmap</label>
+            <label class="check-label"><input type="checkbox" data-layer="dnbr" /> dNBR Heatmap</label>
+            <label class="check-label"><input type="checkbox" data-layer="confidence" checked /> Confidence Loss</label>
+            <label class="check-label hidden" id="layer-hansen-wrap"><input type="checkbox" data-layer="hansen" /> Hansen Reference Loss</label>
+          </div>
+          <div class="opacity-control">
+            <label for="map-opacity">Overlay opacity: <strong id="map-opacity-val">85%</strong></label>
+            <input type="range" id="map-opacity" min="0" max="100" value="85" />
+          </div>
+        </div>
+        <div id="results-map" class="results-map"></div>
+        <div class="map-legend">
+          <span><i class="swatch swatch-low"></i>Low confidence</span>
+          <span><i class="swatch swatch-mod"></i>Moderate confidence</span>
+          <span><i class="swatch swatch-high"></i>High confidence</span>
+          <span><i class="swatch swatch-gain"></i>Spectral gain (heatmap)</span>
+          <span><i class="swatch swatch-hansen"></i>Hansen strict loss</span>
+        </div>
       </div>
 
       <div class="tab-panel" id="tab-split">
@@ -299,6 +350,11 @@
         <button type="button" id="dl-csv" class="btn-secondary">Download Telemetry (.CSV)</button>
         <button type="button" id="dl-png" class="btn-secondary">Download Loss Raster (.PNG)</button>
         <button type="button" id="dl-geojson" class="btn-secondary">Download Polygons (.GEOJSON)</button>
+        <button type="button" id="dl-print" class="btn-secondary">Export PDF / Print Report</button>
+      </div>
+
+      <div class="print-only print-caveat">
+        <strong>Interpretation Caveat:</strong> Spectral canopy loss (dNDVI / dNBR) detects drops in greenness or moisture and does not by itself prove permanent deforestation. Wildfires, crop harvests, and dry-season deciduous leaf-fall can produce similar signals. Hansen GFC comparisons reflect 30 m Landsat annual reference data versus 10/20/40 m Sentinel-2 composites.
       </div>
     </section>
 
@@ -347,9 +403,10 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script src="js/geo.js?v=18"></script>
-  <script src="js/exports.js?v=18"></script>
-  <script src="app.js?v=18"></script>
+  <script src="js/geo.js?v=19"></script>
+  <script src="js/confidence.js?v=19"></script>
+  <script src="js/exports.js?v=19"></script>
+  <script src="app.js?v=19"></script>
   <!-- Cloudflare Web Analytics -->
   <script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "23c05d76c97e4675bec8ac857183a3b4"}'></script>
   <!-- End Cloudflare Web Analytics -->

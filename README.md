@@ -17,9 +17,10 @@ https://github.com/user-attachments/assets/955a35ae-c6b4-4461-975d-a117baf05df5
 
 ## Architecture
 
-- **Static frontend (Cloudflare Pages):** `index.html`, `styles.css`, and `app.js` run directly from the repository root with Leaflet map drawing, before/after swipe comparisons, an Analysis Information metadata panel, Chart.js annual timelines, and client-side Blob exports (PNG, CSV, GeoJSON with top-level `metadata`, and Markdown).
+- **Static frontend (Cloudflare Pages):** `index.html`, `styles.css`, and `app.js` run directly from the repository root with Leaflet AOI drawing, an Interactive Map tab with toggleable `L.imageOverlay` raster layers (`Baseline RGB`, `Target RGB`, `dNDVI Heatmap`, `dNBR Heatmap`, `Confidence Loss`, `Hansen Reference Loss`) and opacity slider, before/after swipe comparisons, an Analysis Information metadata panel, a Rule-Based Confidence Breakdown table, Chart.js annual timelines, a `@media print` PDF report layout, and client-side Blob exports (PNG, CSV, GeoJSON with top-level `metadata`, and Markdown).
 - **Local Web Worker processing (`js/worker.js`):** All satellite I/O and raster math run off the main thread using `geotiff@3.0.5` HTTP Range Requests. Only the intersecting bounding-box windows are fetched.
-  - **Cancellation and memory cleanup:** An `AbortController` propagates cancel clicks to in-flight STAC, Sentinel-2 COG, and Hansen requests without reloading the page. Temporary typed arrays are released and GeoTIFF handles are closed after compositing, with proactive LRU cache eviction before new raster allocations.
+  - **Rule-based confidence tiers (`js/confidence.js`):** Classifies every detected canopy loss pixel into mutually exclusive `Low`, `Moderate`, and `High` evidence tiers summing to 100% (never described as calibrated probabilities). Multi-index `dNDVI`/`dNBR` drops drive single-pair tiers, while Annual Timeline mode promotes persistent consecutive-year loss to `High` and demotes pixels showing recovery in a subsequent year to `Low`. Hansen strict overlap (`Reference-agreed`) is reported separately so tier totals are never double-counted.
+  - **Cancellation and memory cleanup:** An `AbortController` propagates cancel clicks to in-flight STAC, Sentinel-2 COG, and Hansen requests without reloading the page. Temporary typed arrays are released, GeoTIFF handles are closed after compositing, older composite cache entries are evicted proactively, and Leaflet `L.imageOverlay` object URLs are revoked whenever a scan starts, completes, or is cancelled.
   - **Worker crash and OOM recovery:** If the Web Worker encounters a memory error or terminates unexpectedly in Standard mode, the UI offers a one-click option to **Retry in Light Mode (40 m)** (`sceneConcurrency = 1`, `hansenCacheSize = 32`, `compositeCacheLimit = 2`, `40 m/px`).
 - **Sentinel-2 Earth Search STAC (`sentinel-2-l2a`):**
   - Unmodified `assets.visual` (`TCI.tif`) imagery is used for natural true-color display with no artificial stretch, gamma curve, or SCL holes.
@@ -63,13 +64,23 @@ There are no upfront hardware lockouts or warning banners based on browser RAM/C
 
 ## Project Structure
 
-- `index.html`, `styles.css`, `app.js`: Main UI, Leaflet map, cancellation, reactive Light Mode recovery, silent mobile default, Analysis Information panel, and download handlers.
-- `js/worker.js`: Web Worker for abortable STAC pre-flight, parallel COG loading, handle/memory cleanup, composite building, canopy loss detection, acquisition metadata, and Hansen GFC validation.
+- `index.html`, `styles.css`, `app.js`: Main UI, Leaflet AOI map and interactive results raster overlays, confidence breakdown table, `@media print` PDF report, cancellation, reactive Light Mode recovery, silent mobile default, Analysis Information panel, and download handlers.
+- `js/worker.js`: Web Worker for abortable STAC pre-flight, parallel COG loading, handle/memory cleanup, composite building, canopy loss detection, heatmap/confidence RGBA generation, acquisition metadata, and Hansen GFC validation.
+- `js/confidence.js`: Pure-JS rule-based confidence classification (`Low` / `Moderate` / `High` with temporal persistence/recovery) and heatmap/overlay color ramps.
 - `js/geo.js`: Pure-JS WGS84/UTM projection math, area calculation, coordinate parsing, and standard parameter validation (`150 / 500 / 900 km2`).
-- `js/exports.js`: Client-side GeoJSON polygonization (with top-level `metadata`), CSV telemetry, and Markdown report generators including Analysis Information.
+- `js/exports.js`: Client-side GeoJSON polygonization (with top-level `metadata`), CSV telemetry, and Markdown report generators including Analysis Information and confidence tiers.
 - `functions/api/hansen.js`: Hardened Cloudflare Pages Function streaming byte-range proxy for `/api/hansen`.
+- `tests/run-tests.mjs` and `.github/workflows/ci.yml`: Zero-dependency Node 20 test suite and GitHub Actions CI workflow.
 - `.nojekyll`: Disables Jekyll processing for static hosting.
 - Legacy files (`server.py`, `analysis.py`, `exports.py`, `test_analysis.py`, `Dockerfile`, `requirements.txt`): Retained in the repo from the earlier Python/FastAPI backend and no longer used in production.
+
+## Running Tests
+
+```bash
+node tests/run-tests.mjs
+```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs this suite on Node 20 for pushes and pull requests to `main` and `dev`.
 
 ## Running Locally
 

@@ -602,6 +602,145 @@ input[type="checkbox"], input[type="range"] {
   word-break: break-word;
 }
 
+.print-only {
+  display: none;
+}
+
+/* CONFIDENCE BREAKDOWN */
+.confidence-card {
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+
+.conf-note {
+  margin: 2px 0 10px;
+  color: var(--muted);
+}
+
+.conf-table-wrap {
+  overflow-x: auto;
+}
+
+.conf-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.conf-table th {
+  text-align: left;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  padding: 6px 10px 6px 0;
+}
+
+.conf-table td {
+  padding: 8px 10px 8px 0;
+  border-bottom: 1px solid #e1ebe2;
+  vertical-align: top;
+}
+
+.conf-table tr:last-child td {
+  border-bottom: none;
+}
+
+.conf-tier-cell {
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.conf-num-cell {
+  white-space: nowrap;
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+.conf-ref-row {
+  margin-top: 10px;
+  padding: 8px 10px;
+  background: #edf4f9;
+  border: 1px solid #c3d7e6;
+  font-size: 0.8rem;
+  color: var(--ink);
+}
+
+/* INTERACTIVE RESULTS MAP */
+.map-controls-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e1ebe2;
+}
+
+.layer-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.opacity-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 220px;
+}
+
+.opacity-control label {
+  margin: 0;
+  white-space: nowrap;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 0.72rem;
+}
+
+.opacity-control input[type="range"] {
+  width: 120px;
+}
+
+.results-map {
+  height: 460px;
+  width: 100%;
+  border: 1px solid var(--line);
+  background: #dce5dc;
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 8px;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 1px solid rgba(16, 35, 26, 0.35);
+}
+
+.swatch-low { background: #f5c442; }
+.swatch-mod { background: #eb7624; }
+.swatch-high { background: #d62828; }
+.swatch-gain { background: #289e60; }
+.swatch-hansen { background: #2684f5; }
+
 /* METRICS & RESULTS */
 .metrics-grid {
   display: grid;
@@ -801,7 +940,7 @@ input[type="checkbox"], input[type="range"] {
 
 .download-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 10px;
   margin-bottom: 24px;
 }
@@ -916,4 +1055,140 @@ input[type="checkbox"], input[type="range"] {
   }
   .swipe-label.left { left: 6px; }
   .swipe-label.right { right: 6px; }
+}
+
+@media print {
+  @page {
+    size: auto;
+    margin: 12mm;
+  }
+
+  html, body {
+    background: #ffffff !important;
+    color: #10231a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .cm-bleed,
+  .cm-workbench-head,
+  .config-card,
+  .expander,
+  .caveat-box,
+  .t-strip,
+  #map-section,
+  #status-box,
+  #tabs-bar,
+  .download-grid,
+  .cm-foot,
+  #modal-overlay,
+  #empty-state,
+  #tab-map,
+  #tab-timeline,
+  #tab-notes,
+  #swipe-wrap {
+    display: none !important;
+  }
+
+  .container {
+    max-width: none;
+    padding: 0;
+  }
+
+  #results-section {
+    display: block !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  #print-report-header {
+    border-bottom: 2px solid #267349;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+  }
+
+  .print-kicker {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.68rem;
+    letter-spacing: 0.08em;
+    color: #496451;
+  }
+
+  .print-title {
+    margin: 4px 0 4px;
+    font-size: 1.35rem;
+    color: #10231a;
+  }
+
+  .print-meta {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 0.74rem;
+    color: #496451;
+  }
+
+  .metrics-grid {
+    grid-template-columns: repeat(5, 1fr) !important;
+    gap: 8px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .metrics-grid.four-col {
+    grid-template-columns: repeat(4, 1fr) !important;
+  }
+
+  .metric-val {
+    font-size: 1.15rem;
+  }
+
+  .summary-card,
+  .analysis-info-card,
+  .confidence-card,
+  .tab-panel {
+    border: 1px solid #bcd0c0;
+    background: #ffffff !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    margin-bottom: 12px;
+    padding: 12px;
+  }
+
+  #tab-overlay,
+  #tab-split {
+    display: block !important;
+  }
+
+  #tab-hansen {
+    display: block !important;
+  }
+
+  .print-hidden-hansen {
+    display: none !important;
+  }
+
+  .side-by-side {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 10px;
+  }
+
+  .result-img {
+    max-height: 280px;
+    object-fit: contain;
+    margin: 0 auto;
+  }
+
+  .print-caveat {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border: 1px solid #e8d09c;
+    border-left: 3px solid #c18a34;
+    background: #fff9ee !important;
+    font-size: 0.76rem;
+    color: #4a372e;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
 }

@@ -2,7 +2,8 @@
 "use strict";
 
 importScripts("https://cdn.jsdelivr.net/npm/geotiff@3.0.5/dist-browser/geotiff.js");
-importScripts("./geo.js?v=18");
+importScripts("./geo.js?v=19");
+importScripts("./confidence.js?v=19");
 
 const STAC_SEARCH_URL = "https://earth-search.aws.element84.com/v1/search";
 const BAD_SCL = new Uint8Array(256);
@@ -1602,6 +1603,7 @@ async function runAnalysis(req, signal) {
   const completedYears = [];
   const tlHa = [];
   const tlFrames = [];
+  const timelineHistory = req.timeline ? [] : null;
   const relaxedYears = [];
   if (baseComp.meta?.cloudRelaxed) relaxedYears.push(req.y1);
   const allMgrsTiles = new Set(baseComp.meta?.mgrsTiles || []);
@@ -1647,6 +1649,27 @@ async function runAnalysis(req, signal) {
     completedYears.push(yr);
     tlHa.push(ha);
     tlFrames.push(frameRgba);
+
+    if (timelineHistory) {
+      const nDet = det.width * det.height;
+      const yrValid = new Uint8Array(nDet);
+      const yrNdviDrop = new Float32Array(nDet);
+      for (let yy = 0; yy < det.height; yy++) {
+        const bOff = yy * baseComp.width;
+        const tOff = yy * yrComp.width;
+        const oOff = yy * det.width;
+        for (let xx = 0; xx < det.width; xx++) {
+          const bi = bOff + xx;
+          const ti = tOff + xx;
+          const oi = oOff + xx;
+          if (baseComp.validMask[bi] && yrComp.validMask[ti]) {
+            yrValid[oi] = 1;
+            yrNdviDrop[oi] = baseComp.ndvi[bi] - yrComp.ndvi[ti];
+          }
+        }
+      }
+      timelineHistory.push({ year: yr, loss: det.loss, validMask: yrValid, ndviDrop: yrNdviDrop });
+    }
 
     if (yr === req.y2) {
       finalLoss = det.loss;
@@ -1696,6 +1719,8 @@ async function runAnalysis(req, signal) {
 
   let acc = null;
   let accImgRgba = null;
+  let hansenLayerRgba = null;
+  let hansenStrictForConf = null;
   let lastYear = null;
   let hansenVer = null;
 
@@ -1708,6 +1733,10 @@ async function runAnalysis(req, signal) {
     if (hResult.truth) {
       lastYear = hResult.truth.lastYr;
       hansenVer = hResult.truth.version;
+      hansenStrictForConf = hResult.truth.truthStrict;
+      hansenLayerRgba = ConfidenceUtils.makeHansenLayerRgba(
+        hansenStrictForConf, finalWidth, finalHeight
+      );
       const evalRes = computeHansenAccuracy(
         finalLoss,
         hResult.truth.truthStrict,
@@ -1720,12 +1749,64 @@ async function runAnalysis(req, signal) {
       );
       acc = evalRes.acc;
       accImgRgba = evalRes.accImgRgba;
-      hResult.truth.truthStrict = null;
       hResult.truth.truthBuffered = null;
     }
   }
 
   throwIfAborted(signal);
+
+  // Compute target-pair spectral change rasters (base - target; positive = drop/loss)
+  const nFinal = finalWidth * finalHeight;
+  let pairValid = new Uint8Array(nFinal);
+  let ndviDrop = new Float32Array(nFinal);
+  let nbrDrop = new Float32Array(nFinal);
+  for (let yy = 0; yy < finalHeight; yy++) {
+    const bOff = yy * baseComp.width;
+    const tOff = yy * targetCompRef.width;
+    const oOff = yy * finalWidth;
+    for (let xx = 0; xx < finalWidth; xx++) {
+      const bi = bOff + xx;
+      const ti = tOff + xx;
+      const oi = oOff + xx;
+      if (baseComp.validMask[bi] && targetCompRef.validMask[ti]) {
+        pairValid[oi] = 1;
+        ndviDrop[oi] = baseComp.ndvi[bi] - targetCompRef.ndvi[ti];
+        nbrDrop[oi] = baseComp.nbr[bi] - targetCompRef.nbr[ti];
+      }
+    }
+  }
+
+  const confRes = ConfidenceUtils.classifyConfidence({
+    lossMask: finalLoss,
+    ndviDrop,
+    nbrDrop,
+    width: finalWidth,
+    height: finalHeight,
+    haPx,
+    minDrop: req.min_drop,
+    timelineHistory,
+    hansenStrict: hansenStrictForConf,
+  });
+  const confidence = confRes.summary;
+  const confRgba = ConfidenceUtils.makeConfidenceOverlayRgba(confRes.tiers, finalWidth, finalHeight);
+  const dndviRgba = ConfidenceUtils.makeChangeHeatmapRgba(ndviDrop, pairValid, finalWidth, finalHeight, "dndvi");
+  const dnbrRgba = ConfidenceUtils.makeChangeHeatmapRgba(nbrDrop, pairValid, finalWidth, finalHeight, "dnbr");
+
+  // Explicitly release temporary change/confidence/timeline arrays
+  hansenStrictForConf = null;
+  pairValid = null;
+  ndviDrop = null;
+  nbrDrop = null;
+  confRes.tiers = null;
+  if (timelineHistory) {
+    for (let i = 0; i < timelineHistory.length; i++) {
+      timelineHistory[i].loss = null;
+      timelineHistory[i].validMask = null;
+      timelineHistory[i].ndviDrop = null;
+      timelineHistory[i] = null;
+    }
+    timelineHistory.length = 0;
+  }
 
   const hansenDatasetLabel = !req.check_acc
     ? "Disabled"
@@ -1778,9 +1859,13 @@ async function runAnalysis(req, signal) {
     rgbBRgba.buffer,
     finalRgbA.buffer,
     finalLoss.buffer,
+    confRgba.buffer,
+    dndviRgba.buffer,
+    dnbrRgba.buffer,
     ...tlFrames.map((f) => f.buffer),
   ];
   if (accImgRgba) transfer.push(accImgRgba.buffer);
+  if (hansenLayerRgba) transfer.push(hansenLayerRgba.buffer);
 
   self.postMessage(
     {
@@ -1792,6 +1877,7 @@ async function runAnalysis(req, signal) {
         ai_briefing: null,
         warnings,
         analysis_info: analysisInfo,
+        confidence,
         years: [req.y1, req.y2],
         scenes: [baseComp.sceneCount, targetScenes],
         width: finalWidth,
@@ -1802,6 +1888,10 @@ async function runAnalysis(req, signal) {
         overlayRgba,
         rgbBRgba,
         rgbARgba: finalRgbA,
+        confRgba,
+        dndviRgba,
+        dnbrRgba,
+        hansenLayerRgba,
         lossMask: finalLoss,
         tl: {
           years: completedYears,

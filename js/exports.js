@@ -49,6 +49,28 @@
       }
       rows.push(["hansen_dataset", String(info.hansen_dataset)]);
     }
+    const conf = r?.confidence;
+    if (conf && conf.tiers) {
+      rows.push(["confidence_classification_type", String(conf.classification_type)]);
+      rows.push(["confidence_temporal_mode", String(conf.temporal_mode)]);
+      for (const tierName of ["low", "moderate", "high"]) {
+        const t = conf.tiers[tierName];
+        if (t) {
+          rows.push([`confidence_${tierName}_ha`, String(t.ha)]);
+          rows.push([`confidence_${tierName}_pct`, String(t.pct)]);
+          rows.push([`confidence_${tierName}_pixels`, String(t.pixels)]);
+        }
+      }
+      if (conf.rules) {
+        rows.push(["confidence_rule_low", String(conf.rules.low)]);
+        rows.push(["confidence_rule_moderate", String(conf.rules.moderate)]);
+        rows.push(["confidence_rule_high", String(conf.rules.high)]);
+      }
+      if (conf.reference_agreement) {
+        rows.push(["hansen_reference_agreed_ha", String(conf.reference_agreement.agreed_ha)]);
+        rows.push(["hansen_reference_agreed_pct_of_detected", String(conf.reference_agreement.agreed_pct_of_detected)]);
+      }
+    }
     if (r?.acc) {
       for (const mode of ["strict", "buffered"]) {
         const block = r.acc[mode];
@@ -105,6 +127,28 @@
         `- **Cloud filter status**: ${info.cloud_relaxation_status}`,
         `- **Reference dataset**: ${info.hansen_dataset}`
       );
+    }
+
+    const conf = r.confidence;
+    if (conf && conf.tiers) {
+      lines.push(
+        "",
+        "## Rule-Based Confidence Breakdown",
+        "",
+        conf.note,
+        "",
+        "| Tier | Area (ha) | Share (%) | Rule |",
+        "| :--- | :--- | :--- | :--- |",
+        `| **Low** | ${conf.tiers.low.ha} | ${conf.tiers.low.pct}% | ${conf.rules?.low ?? ""} |`,
+        `| **Moderate** | ${conf.tiers.moderate.ha} | ${conf.tiers.moderate.pct}% | ${conf.rules?.moderate ?? ""} |`,
+        `| **High** | ${conf.tiers.high.ha} | ${conf.tiers.high.pct}% | ${conf.rules?.high ?? ""} |`
+      );
+      if (conf.reference_agreement) {
+        lines.push(
+          "",
+          `- **Reference-agreed subset (Hansen strict overlap):** ${conf.reference_agreement.agreed_ha} ha (${conf.reference_agreement.agreed_pct_of_detected}% of detected loss). Reported separately and not added to tier totals.`
+        );
+      }
     }
 
     if (r.acc) {
@@ -242,7 +286,7 @@
     return out;
   }
 
-  function maskToGeoJson(lossMask, width, height, transform, crs, haPx, analysisInfo = null) {
+  function maskToGeoJson(lossMask, width, height, transform, crs, haPx, analysisInfo = null, confidence = null) {
     const stride = width + 1;
     const outgoing = new Map(); // vertexKey -> array of { x, y, dir, used }
 
@@ -368,8 +412,14 @@
     });
 
     const fc = { type: "FeatureCollection", features };
-    if (analysisInfo && typeof analysisInfo === "object") {
-      fc.metadata = analysisInfo;
+    if ((analysisInfo && typeof analysisInfo === "object") || (confidence && typeof confidence === "object")) {
+      fc.metadata = {};
+      if (analysisInfo && typeof analysisInfo === "object") {
+        Object.assign(fc.metadata, analysisInfo);
+      }
+      if (confidence && typeof confidence === "object") {
+        fc.metadata.confidence = confidence;
+      }
     }
     return JSON.stringify(fc, null, 2);
   }

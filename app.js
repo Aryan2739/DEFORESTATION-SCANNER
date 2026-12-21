@@ -28,6 +28,10 @@ let currentBbox = [82.775, 22.795, 82.845, 22.854];
 let map = null;
 let aoiRect = null;
 let drawnItems = null;
+let resultsMap = null;
+let resultsBoundsRect = null;
+let resultOverlayLayers = {};
+let resultOverlayUrls = [];
 let lastResult = null;
 let tlChart = null;
 let analysisWorker = null;
@@ -343,6 +347,226 @@ function drawRgbaToCanvas(canvas, width, height, rgba) {
   ctx.putImageData(new ImageData(rgba, width, height), 0, 0);
 }
 
+const LAYER_ORDER = ["baselineRgb", "targetRgb", "dndvi", "dnbr", "confidence", "hansen"];
+
+function clearResultMapOverlays() {
+  if (resultsMap) {
+    for (const key of Object.keys(resultOverlayLayers)) {
+      const layer = resultOverlayLayers[key];
+      if (layer && resultsMap.hasLayer(layer)) {
+        resultsMap.removeLayer(layer);
+      }
+    }
+    if (resultsBoundsRect && resultsMap.hasLayer(resultsBoundsRect)) {
+      resultsMap.removeLayer(resultsBoundsRect);
+      resultsBoundsRect = null;
+    }
+  }
+  resultOverlayLayers = {};
+  for (const u of resultOverlayUrls) {
+    try {
+      URL.revokeObjectURL(u);
+    } catch {
+      // Ignore revoke errors on already-released URLs
+    }
+  }
+  resultOverlayUrls = [];
+}
+
+function gridBoundsWgs84(transform, width, height, crs) {
+  const [originX, originY, pxW, pxH] = transform;
+  const parsed = GeoUtils.parseEpsgUtm(crs);
+  if (!parsed) {
+    return [[currentBbox[1], currentBbox[0]], [currentBbox[3], currentBbox[2]]];
+  }
+  const corners = [
+    [originX, originY],
+    [originX + width * pxW, originY],
+    [originX, originY + height * pxH],
+    [originX + width * pxW, originY + height * pxH],
+  ];
+  let minLat = Infinity, maxLat = -Infinity, minLon = Infinity, maxLon = -Infinity;
+  for (const [x, y] of corners) {
+    const [lat, lon] = GeoUtils.utmToLatLon(x, y, parsed.zone, parsed.isNorth);
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+    if (lon < minLon) minLon = lon;
+    if (lon > maxLon) maxLon = lon;
+  }
+  return [[minLat, minLon], [maxLat, maxLon]];
+}
+
+function ensureResultsMap() {
+  if (resultsMap) return resultsMap;
+  const [w, s, e, n] = currentBbox;
+  resultsMap = L.map("results-map", { center: [(s + n) / 2, (w + e) / 2], zoom: 11 });
+  const esriSat = L.tileLayer(
+    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    { attribution: "Tiles &copy; Esri" }
+  ).addTo(resultsMap);
+  const osmStreets = L.tileLayer(
+    "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    { attribution: "&copy; OpenStreetMap contributors" }
+  );
+  L.control.layers(
+    { "Esri Satellite": esriSat, "OpenStreetMap Streets": osmStreets },
+    {},
+    { collapsed: true }
+  ).addTo(resultsMap);
+  return resultsMap;
+}
+
+function rgbaToObjectUrl(width, height, rgba) {
+  return new Promise((resolve) => {
+    const c = document.createElement("canvas");
+    drawRgbaToCanvas(c, width, height, rgba);
+    c.toBlob((blob) => {
+      if (!blob) return resolve(null);
+      const url = URL.createObjectURL(blob);
+      resolve(url);
+    }, "image/png");
+  });
+}
+
+function syncResultLayerVisibility() {
+  if (!resultsMap) return;
+  const opacity = parseInt(el("map-opacity").value, 10) / 100;
+  el("map-opacity-val").textContent = `${Math.round(opacity * 100)}%`;
+
+  for (const name of LAYER_ORDER) {
+    const layer = resultOverlayLayers[name];
+    const cb = document.querySelector(`#layer-toggles input[data-layer="${name}"]`);
+    if (!layer || !cb) continue;
+    if (cb.checked) {
+      if (!resultsMap.hasLayer(layer)) layer.addTo(resultsMap);
+      layer.setOpacity(opacity);
+      layer.bringToFront();
+    } else if (resultsMap.hasLayer(layer)) {
+      resultsMap.removeLayer(layer);
+    }
+  }
+}
+
+async function populateResultMapOverlays(r) {
+  clearResultMapOverlays();
+  const rMap = ensureResultsMap();
+  const bounds = gridBoundsWgs84(r.transform, r.width, r.height, r.crs);
+  const opacity = parseInt(el("map-opacity").value, 10) / 100;
+  const capturedReqId = activeRequestId;
+
+  const layerDefs = [
+    ["baselineRgb", r.rgbBRgba],
+    ["targetRgb", r.rgbARgba],
+    ["dndvi", r.dndviRgba],
+    ["dnbr", r.dnbrRgba],
+    ["confidence", r.confRgba],
+    ["hansen", r.hansenLayerRgba],
+  ];
+
+  el("layer-hansen-wrap").classList.toggle("hidden", !r.hansenLayerRgba);
+  const hansenCb = document.querySelector('#layer-toggles input[data-layer="hansen"]');
+  if (hansenCb && !r.hansenLayerRgba) hansenCb.checked = false;
+
+  const created = await Promise.all(
+    layerDefs.map(async ([name, rgba]) => {
+      if (!rgba) return null;
+      const objUrl = await rgbaToObjectUrl(r.width, r.height, rgba);
+      return objUrl ? [name, objUrl] : null;
+    })
+  );
+
+  // If user started/cancelled another scan while encoding PNG blobs, revoke immediately
+  if (capturedReqId !== activeRequestId) {
+    for (const item of created) {
+      if (item) URL.revokeObjectURL(item[1]);
+    }
+    return;
+  }
+
+  for (const item of created) {
+    if (!item) continue;
+    const [name, objUrl] = item;
+    resultOverlayUrls.push(objUrl);
+    resultOverlayLayers[name] = L.imageOverlay(objUrl, bounds, { opacity, interactive: false });
+  }
+
+  resultsBoundsRect = L.rectangle(bounds, {
+    color: "#267349",
+    weight: 1.5,
+    fill: false,
+    dashArray: "4 4",
+  }).addTo(rMap);
+
+  syncResultLayerVisibility();
+  rMap.fitBounds(bounds, { padding: [20, 20] });
+}
+
+function renderConfidence(conf) {
+  const card = el("confidence-card");
+  const tbody = el("conf-table-body");
+  const refRow = el("conf-ref-row");
+  if (!conf || !conf.tiers) {
+    card.classList.add("hidden");
+    tbody.innerHTML = "";
+    refRow.classList.add("hidden");
+    return;
+  }
+
+  el("conf-mode-badge").textContent = String(conf.temporal_mode || "single_pair").toUpperCase();
+  el("conf-note").textContent = conf.note || "";
+  tbody.innerHTML = "";
+
+  const entries = [
+    ["Low", "swatch-low", conf.tiers.low, conf.rules?.low || ""],
+    ["Moderate", "swatch-mod", conf.tiers.moderate, conf.rules?.moderate || ""],
+    ["High", "swatch-high", conf.tiers.high, conf.rules?.high || ""],
+  ];
+
+  for (const [label, swatchClass, stats, ruleText] of entries) {
+    const tr = document.createElement("tr");
+    const tdTier = document.createElement("td");
+    tdTier.className = "conf-tier-cell";
+    const sw = document.createElement("i");
+    sw.className = `swatch ${swatchClass}`;
+    sw.style.marginRight = "6px";
+    sw.style.verticalAlign = "middle";
+    tdTier.appendChild(sw);
+    tdTier.appendChild(document.createTextNode(label));
+
+    const tdHa = document.createElement("td");
+    tdHa.className = "conf-num-cell";
+    tdHa.textContent = `${stats.ha.toLocaleString()} ha`;
+
+    const tdPct = document.createElement("td");
+    tdPct.className = "conf-num-cell";
+    tdPct.textContent = `${stats.pct}%`;
+
+    const tdRule = document.createElement("td");
+    tdRule.textContent = ruleText;
+
+    tr.appendChild(tdTier);
+    tr.appendChild(tdHa);
+    tr.appendChild(tdPct);
+    tr.appendChild(tdRule);
+    tbody.appendChild(tr);
+  }
+
+  if (conf.reference_agreement) {
+    const ra = conf.reference_agreement;
+    refRow.textContent =
+      `Reference-agreed subset (Hansen strict overlap): ${ra.agreed_ha.toLocaleString()} ha ` +
+      `(${ra.agreed_pct_of_detected}% of detected loss; Low: ${ra.by_tier_ha.low} ha, ` +
+      `Moderate: ${ra.by_tier_ha.moderate} ha, High: ${ra.by_tier_ha.high} ha). ` +
+      `Reported separately and never added to tier totals.`;
+    refRow.classList.remove("hidden");
+  } else {
+    refRow.classList.add("hidden");
+    refRow.textContent = "";
+  }
+
+  card.classList.remove("hidden");
+}
+
 function renderResults(r) {
   lastResult = r;
   el("empty-state").classList.add("hidden");
@@ -373,8 +597,15 @@ function renderResults(r) {
   el("summary-text").textContent = r.summary;
   el("ai-briefing-text").classList.add("hidden");
   renderAnalysisInfo(r.analysis_info);
+  renderConfidence(r.confidence);
 
+  // Print report header
   const [yBefore, yAfter] = r.years;
+  el("print-report-title").textContent = `${f.region} (${yBefore} vs ${yAfter})`;
+  el("print-report-meta").textContent =
+    `Generated ${new Date().toISOString().slice(0, 10)} | Resolution: ${r.analysis_info?.resolution_m ?? ""} m/px | ` +
+    `Projection: ${r.crs} | Hansen: ${r.analysis_info?.hansen_dataset ?? "N/A"}`;
+
   drawRgbaToCanvas(el("overlay-img"), r.width, r.height, r.overlayRgba);
   el("overlay-caption").textContent =
     `Red overlay indicates spectral canopy loss detected between ${yBefore} and ${yAfter} (${r.width}×${r.height} px, ${r.crs}).`;
@@ -429,6 +660,7 @@ function renderResults(r) {
   // Hansen validation
   const hasHansen = Boolean(r.acc);
   el("tab-btn-hansen").classList.toggle("hidden", !hasHansen);
+  el("tab-hansen").classList.toggle("print-hidden-hansen", !hasHansen);
   if (hasHansen) {
     const fillScoreGrid = (gridId, prefix, scores) => {
       el(gridId).innerHTML = [
@@ -452,6 +684,8 @@ function renderResults(r) {
     el("hansen-caption").textContent =
       `Green = Agreement with Hansen GFC${verText} | Red = Flagged only by Sentinel-2 | Blue = Flagged only by Hansen GFC${haText}`;
   }
+
+  populateResultMapOverlays(r);
 }
 
 function setRunningState(running) {
@@ -470,6 +704,7 @@ function setRunningState(running) {
 }
 
 function cancelAnalysis() {
+  clearResultMapOverlays();
   if (!analysisWorker) {
     clearCancelTimer();
     setRunningState(false);
@@ -500,7 +735,7 @@ function cancelAnalysis() {
 
 function ensureWorker() {
   if (analysisWorker) return analysisWorker;
-  analysisWorker = new Worker("./js/worker.js?v=18");
+  analysisWorker = new Worker("./js/worker.js?v=19");
 
   analysisWorker.onmessage = (ev) => {
     const msg = ev.data;
@@ -599,6 +834,7 @@ function runAnalysis(profileOverride = null) {
     return;
   }
 
+  clearResultMapOverlays();
   setRunningState(true);
   showStatus("Starting client-side Sentinel-2 L2A worker (AWS Earth Search)... Processing runs locally in your browser.");
 
@@ -721,8 +957,22 @@ function init() {
       document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
       btn.classList.add("active");
       el(`tab-${btn.dataset.tab}`).classList.add("active");
+      if (btn.dataset.tab === "map" && resultsMap) {
+        setTimeout(() => {
+          resultsMap.invalidateSize();
+          if (resultsBoundsRect) {
+            resultsMap.fitBounds(resultsBoundsRect.getBounds(), { padding: [20, 20] });
+          }
+        }, 60);
+      }
     });
   });
+
+  // Interactive results map controls
+  document.querySelectorAll('#layer-toggles input[data-layer]').forEach((cb) => {
+    cb.addEventListener("change", syncResultLayerVisibility);
+  });
+  el("map-opacity").addEventListener("input", syncResultLayerVisibility);
 
   // Swipe slider
   el("swipe-range").addEventListener("input", (e) => {
@@ -758,9 +1008,14 @@ function init() {
       lastResult.transform,
       lastResult.crs,
       lastResult.haPx,
-      lastResult.analysis_info
+      lastResult.analysis_info,
+      lastResult.confidence
     );
     downloadBlob(geojson, "canopy_loss_detected.geojson", "application/geo+json");
+  });
+  el("dl-print").addEventListener("click", () => {
+    if (!lastResult) return;
+    window.print();
   });
 
   // Modals
