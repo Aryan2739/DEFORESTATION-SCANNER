@@ -31,6 +31,13 @@ let resultsBoundsRect = null;
 let resultOverlayLayers = {};
 let resultOverlayUrls = [];
 let lastResult = null;
+let activeArea = null;
+let reportArea = null;
+let overlayGeneration = 0;
+
+function sameArea(area) {
+  return area && area.bbox.every((value, i) => value === currentBbox[i]);
+}
 let tlChart = null;
 let analysisWorker = null;
 let activeRequestId = 0;
@@ -84,7 +91,7 @@ function updateTelemetryStrip() {
     ? el("region-preset").value : "Custom area";
   el("telemetry-text").innerHTML =
     `<strong>${area.toFixed(1)} km²</strong> of ${maxKm2} km² &nbsp; · &nbsp; ${crs} &nbsp; · &nbsp; ` +
-    `${coord(w,"E","W")}, ${coord(s,"N","S")} to ${coord(e,"E","W")}, ${coord(n,"N","S")}`;
+    `${coord(w, "E", "W")}, ${coord(s, "N", "S")} to ${coord(e, "E", "W")}, ${coord(n, "N", "S")}`;
   const cLat = (s + n) / 2;
   const cLon = (w + e) / 2;
   const latStr = cLat.toFixed(4);
@@ -94,6 +101,10 @@ function updateTelemetryStrip() {
 }
 
 function syncInputsFromBbox() {
+  // A previous report stays available while the map is being used for a new selection.
+  if (reportArea && !sameArea(reportArea) && !el("map-tools").classList.contains("hidden")) {
+    clearResultMapOverlays();
+  }
   el("aoi-west").value = currentBbox[0].toFixed(3);
   el("aoi-south").value = currentBbox[1].toFixed(3);
   el("aoi-east").value = currentBbox[2].toFixed(3);
@@ -373,7 +384,9 @@ function drawRgbaToCanvas(canvas, width, height, rgba) {
 const LAYER_ORDER = ["baselineRgb", "targetRgb", "dndvi", "dnbr", "confidence", "hansen"];
 
 function clearResultMapOverlays() {
+  overlayGeneration++;
   el("map-tools").classList.add("hidden");
+  el("mapped-years").textContent = "";
   el("map-key").classList.add("hidden");
   if (resultsMap) {
     for (const key of Object.keys(resultOverlayLayers)) {
@@ -462,11 +475,12 @@ async function populateResultMapOverlays(r) {
   clearResultMapOverlays();
   if (!map) return;
   el("map-tools").classList.remove("hidden");
+  el("mapped-years").textContent = r.years.join(" – ");
   el("map-key").classList.remove("hidden");
   const rMap = ensureResultsMap();
   const bounds = gridBoundsWgs84(r.transform, r.width, r.height, r.crs);
   const opacity = parseInt(el("map-opacity").value, 10) / 100;
-  const capturedReqId = activeRequestId;
+  const generation = overlayGeneration;
 
   const layerDefs = [
     ["baselineRgb", r.rgbBRgba],
@@ -477,6 +491,7 @@ async function populateResultMapOverlays(r) {
     ["hansen", r.hansenLayerRgba],
   ];
 
+  el("key-hansen").classList.toggle("hidden", !r.hansenLayerRgba);
   el("layer-hansen-wrap").classList.toggle("hidden", !r.hansenLayerRgba);
   const hansenCb = document.querySelector('#layer-toggles input[data-layer="hansen"]');
   if (hansenCb && !r.hansenLayerRgba) hansenCb.checked = false;
@@ -490,7 +505,7 @@ async function populateResultMapOverlays(r) {
   );
 
   // If user started/cancelled another scan while encoding PNG blobs, revoke immediately
-  if (capturedReqId !== activeRequestId) {
+  if (generation !== overlayGeneration) {
     for (const item of created) {
       if (item) URL.revokeObjectURL(item[1]);
     }
@@ -683,17 +698,22 @@ function downloadBeforeAfterPair(r) {
   }, "image/png");
 }
 
+function selectReportPanel(name) {
+  document.querySelectorAll(".tab-btn").forEach(button => {
+    const active = button.dataset.tab === name;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+    el("tab-" + button.dataset.tab).classList.toggle("active", active);
+  });
+}
+
 function renderResults(r) {
   lastResult = r;
-  el("map-report").classList.remove("hidden");
-  el("empty-state").classList.add("hidden");
-  el("results-section").classList.remove("hidden");
+  reportArea = activeArea;
 
-  // Reset to Canopy Loss Overlay tab on every new scan
-  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-  document.querySelector('.tab-btn[data-tab="overlay"]').classList.add("active");
-  el("tab-overlay").classList.add("active");
+  selectReportPanel("overlay");
+  el("swipe-range").value = "50";
+  el("swipe-range").dispatchEvent(new Event("input"));
 
   const warnBox = el("warnings-container");
   warnBox.innerHTML = "";
@@ -717,6 +737,9 @@ function renderResults(r) {
 
   // Print report header
   const [yBefore, yAfter] = r.years;
+  el("report-title").textContent = f.region;
+  el("report-meta").textContent = [`${yBefore} to ${yAfter}`, r.analysis_info?.months_label,
+    r.analysis_info?.resolution_m && `${r.analysis_info.resolution_m} m/px`].filter(Boolean).join(" · ");
   el("print-report-title").textContent = `${f.region} (${yBefore} vs ${yAfter})`;
   el("print-report-meta").textContent =
     `Generated ${new Date().toISOString().slice(0, 10)} | Resolution: ${r.analysis_info?.resolution_m ?? ""} m/px | ` +
@@ -759,6 +782,7 @@ function renderResults(r) {
     if (tlChart) tlChart.destroy();
     if (window.Chart) tlChart = new Chart(el("tl-chart"), {
       type: "line",
+      options: { color: "#d5e1dc", scales: { x: { ticks: { color: "#b2c1bc" } }, y: { ticks: { color: "#b2c1bc" } } } },
       data: {
         labels: r.tl.years,
         datasets: [{
@@ -807,7 +831,7 @@ function renderResults(r) {
       `Green = Agreement with Hansen GFC${verText} | Red = Flagged only by Sentinel-2 | Blue = Flagged only by Hansen GFC${haText}`;
   }
 
-  populateResultMapOverlays(r);
+  if (sameArea(reportArea)) populateResultMapOverlays(r);
   window.dispatchEvent(
     new CustomEvent("ds:results-ready", {
       detail: {
@@ -828,12 +852,18 @@ function setRunningState(running) {
   btn.disabled = running;
   el("run-sample-live-btn").disabled = running;
   el("empty-state").classList.toggle("hidden", running || Boolean(lastResult));
-  el("report-link").href = running ? "#workspace" : "#results";
-  el("report-link").querySelector("span").textContent = running
-    ? "Scan in progress" : lastResult ? "View latest report" : "View sample report";
-  document.querySelector('.nav-links a[data-results]').href = running ? "#workspace" : "#results";
+  el("results-section").classList.toggle("hidden", running || !lastResult);
+  el("map-report").classList.toggle("hidden", running || !lastResult);
+  el("start-scan").querySelector("span").textContent = running ? "View progress" : "Start scanning";
+  el("start-scan").href = running ? "#status-box" : "#workspace";
+  el("report-link").classList.toggle("hidden", running);
+  el("report-link").querySelector("span").textContent = lastResult
+    ? "View latest report" : "View sample report";
+  const resultsLink = document.querySelector(".nav-links a[data-results]");
+  resultsLink.href = running ? "#status-box" : "#results";
+  resultsLink.textContent = running ? "Progress" : "Results";
   btn.classList.toggle("is-scanning", running);
-  btn.textContent = running ? "Running analysis..." : "Run analysis";
+  btn.textContent = running ? "Scanning…" : "Run analysis";
   if (cancelBtn) {
     cancelBtn.classList.toggle("hidden", !running);
     cancelBtn.disabled = false;
@@ -976,9 +1006,11 @@ function runAnalysis(profileOverride = null) {
     return;
   }
 
+  activeArea = { bbox: payload.bbox, name: payload.region_name };
   clearResultMapOverlays();
   setRunningState(true);
-  showStatus("Starting client-side Sentinel-2 L2A worker (AWS Earth Search)... Processing runs locally in your browser.");
+  showStatus("Finding Sentinel-2 scenes for the selected dates…");
+  el("status-box").scrollIntoView({ block: "nearest" });
 
   try {
     const worker = ensureWorker();
@@ -1043,6 +1075,8 @@ function init() {
   el("hansen-year-note").classList.toggle("hidden", parseInt(el("y2").value, 10) <= 2025);
 
   presetSel.addEventListener("change", () => {
+    el("place-search").value = "";
+    el("place-search-msg").textContent = "You can also select an area on the map.";
     const b = appConfig.regions[presetSel.value];
     const defaults = appConfig.preset_defaults?.[presetSel.value];
     if (defaults) {
@@ -1109,20 +1143,25 @@ function init() {
       updateMonthLabel();
       el("hansen-year-note").classList.add("hidden");
       syncInputsFromBbox();
-      el("workspace").scrollIntoView();
       runAnalysis();
+      el("run-btn").scrollIntoView({ block: "center" });
     });
   }
 
   // Tabs
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-      btn.classList.add("active");
-      el(`tab-${btn.dataset.tab}`).classList.add("active");
+      selectReportPanel(btn.dataset.tab);
       if (btn.dataset.tab === "map" && map) {
-        el("workspace").scrollIntoView();
+        if (reportArea && !sameArea(reportArea)) {
+          currentBbox = [...reportArea.bbox];
+          el("region-preset").value = reportArea.name;
+          el("place-search").value = "";
+          el("place-search-msg").textContent = "Showing the area from your last scan.";
+          syncInputsFromBbox();
+        }
+        if (lastResult && !resultsBoundsRect) populateResultMapOverlays(lastResult);
+        el("map-section").scrollIntoView();
         setTimeout(() => {
           map.invalidateSize();
           if (resultsBoundsRect) {
@@ -1237,6 +1276,7 @@ function init() {
     el("res").value = "40";
   }
   if (!window.L?.Control?.Draw) {
+    el("tab-btn-map").classList.add("hidden");
     syncInputsFromBbox();
     el("map").textContent = "Map unavailable. Select a region or enter coordinates in Advanced settings.";
     return;

@@ -56,7 +56,7 @@
           <h1 id="hero-title">Track forest loss<br><em>from space.</em></h1>
           <p class="hero-sub">Compare Sentinel-2 satellite images across years and measure changes in forest cover directly in your browser.</p>
           <div class="hero-actions">
-            <a class="btn-primary" href="#workspace">Start scanning <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+            <a class="btn-primary" href="#workspace" id="start-scan"><span>Start scanning</span> <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
             <a class="btn-ghost" id="report-link" href="#results"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h10l4 4v14H5zM14 3v5h5M9 16v-2m3 2v-5m3 5v-3"/></svg> <span>View sample report</span></a>
           </div>
         </div>
@@ -224,6 +224,8 @@
               </div>
             </div>
 
+            <div id="status-box" class="status-box hidden" role="status" aria-live="polite"></div>
+
             <!-- ADVANCED SETTINGS (COLLAPSED BY DEFAULT) -->
             <details class="expander" id="advanced-settings">
               <summary>
@@ -293,17 +295,15 @@
                 </div>
               </div>
             </details>
-
-            <section id="status-box" class="status-box hidden" role="status" aria-live="polite"></section>
           </aside>
 
           <!-- RIGHT DOMINANT LEAFLET MAP (~68%) -->
           <div class="workspace-map-stage" id="map-section">
             <div class="map-head">
-              <span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0m8-10v5m0 10v5M2 12h5m10 0h5m-11 0h2"/></svg> <strong id="map-place">Selected area</strong></span>
+              <span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0m8-10v5m0 10v5M2 12h5m10 0h5m-11 0h2"/></svg> <strong id="map-place">Selected area</strong><small id="mapped-years"></small></span>
               <a href="#results" id="map-report" class="hidden">View report <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18m-7-7 7 7 7-7"/></svg></a>
             </div>
-            <div id="map-tools" class="map-glass-bar hidden" aria-label="Raster layer controls">
+            <div id="map-tools" class="map-glass-bar hidden" role="group" aria-label="Raster layer controls">
               <div class="layer-toggles" id="layer-toggles" role="group" aria-label="Raster overlay layers">
                 <label class="check-label"><input type="checkbox" data-layer="baselineRgb" /> Baseline RGB</label>
                 <label class="check-label"><input type="checkbox" data-layer="targetRgb" checked /> Target RGB</label>
@@ -325,7 +325,7 @@
                 <span><i class="swatch swatch-mod"></i>Moderate</span>
                 <span><i class="swatch swatch-high"></i>High</span>
                 <span><i class="swatch swatch-gain"></i>Gain</span>
-                <span><i class="swatch swatch-hansen"></i>Hansen</span>
+                <span id="key-hansen"><i class="swatch swatch-hansen"></i>Hansen</span>
               </div>
             </div>
             <div class="sidebar-telemetry">
@@ -430,8 +430,9 @@
           </div>
 
           <div class="results-head-screen">
-            <div class="eyebrow">05 &middot; RESULTS DASHBOARD</div>
-            <h2 class="section-title">Observation findings</h2>
+            <div class="eyebrow">Scan results</div>
+            <h2 class="section-title" id="report-title">Canopy loss report</h2>
+            <p id="report-meta" class="section-sub"></p>
           </div>
 
           <div id="warnings-container"></div>
@@ -490,7 +491,7 @@
           </div>
 
           <div class="tab-panel" id="tab-map">
-            <p class="img-caption">Interactive raster overlays are mounted directly in the Monitoring Workspace map above. Use the floating layer bar to toggle Baseline RGB, Target RGB, dNDVI, dNBR, Confidence Loss, and Hansen Loss.</p>
+            <p class="img-caption">Use the layer controls above the map to compare the two dates, spectral changes and confidence levels.</p>
           </div>
 
           <div class="tab-panel" id="tab-split">
@@ -498,7 +499,7 @@
               <canvas id="swipe-after" aria-label="After composite"></canvas>
               <canvas id="swipe-before" aria-label="Before composite"></canvas>
               <div class="swipe-line" id="swipe-line"></div>
-              <div class="swipe-handle" id="swipe-handle">SLIDE</div>
+              <div class="swipe-handle" id="swipe-handle"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7l-5 5 5 5m8-10 5 5-5 5"/></svg></div>
               <div class="swipe-label left" id="swipe-label-b"></div>
               <div class="swipe-label right" id="swipe-label-a"></div>
               <input type="range" min="0" max="100" value="50" id="swipe-range" class="swipe-range" aria-label="Split comparison slider" />

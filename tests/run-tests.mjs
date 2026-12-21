@@ -554,6 +554,10 @@ function runRepoHygieneTests() {
       assert.ok(ids.includes(id), "Missing control for " + script + ": " + id);
     }
   }
+  for (const [, id] of html.matchAll(/data-tab="([^"]+)"/g)) {
+    assert.ok(ids.includes("tab-" + id), "Missing report panel: " + id);
+  }
+  assert.ok(html.indexOf('id="status-box"') < html.indexOf('id="advanced-settings"'));
   assert.ok(css.includes("prefers-reduced-motion: reduce"));
   assert.match(html, /id="beacon" href="#workspace"/);
   assert.match(html, /id="map-tools" class="map-glass-bar hidden"/);

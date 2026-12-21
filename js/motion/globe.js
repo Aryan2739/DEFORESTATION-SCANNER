@@ -15,6 +15,7 @@ const regions = Object.entries(APP_CONFIG.regions)
   }));
 
 let selected = 0;
+let picked = false;
 let longitude = regions[0].lon + 12;
 let latitude = regions[0].lat - 12;
 let frame;
@@ -24,6 +25,7 @@ const coordinate = (n, directions) => Math.abs(n).toFixed(2) + "° " + direction
 const pad = n => String(n).padStart(2, "0");
 
 function openRegion(region) {
+  picked = false;
   preset.value = region.name;
   preset.dispatchEvent(new Event("change"));
 }
@@ -46,7 +48,8 @@ function draw() {
   }
 }
 
-function selectRegion(index) {
+function selectRegion(index, userPicked = true) {
+  picked = userPicked;
   selected = (index + regions.length) % regions.length;
   const { label, lat, lon } = regions[selected];
   const coords = coordinate(lat, "NS") + "  " + coordinate(lon, "EW");
@@ -93,7 +96,11 @@ canvas.addEventListener("pointerup", ev => {
   if (Math.abs(dx) > 36) selectRegion(selected + Math.sign(-dx));
 });
 canvas.addEventListener("pointercancel", () => { dragStart = null; });
-selectRegion(0);
+selectRegion(0, false);
+preset.addEventListener("change", () => { picked = false; });
+document.getElementById("start-scan").addEventListener("click", () => {
+  if (picked && !document.getElementById("run-btn").disabled) openRegion(regions[selected]);
+});
 
 const vertex = `
   attribute vec2 position;
@@ -142,7 +149,7 @@ const fragment = `
 
 async function initGlobe() {
   const gl = canvas.getContext("webgl", { antialias: false, depth: false });
-  if (!gl) return;
+  if (!gl || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 4096) return;
   const program = gl.createProgram();
   for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]]) {
     const shader = gl.createShader(type);
