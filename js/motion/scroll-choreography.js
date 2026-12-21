@@ -34,7 +34,7 @@ function initScrollChoreography() {
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   if (reducedQuery || !gsap || !ScrollTrigger) {
-    window.__dsMotion = { reduced: true, lenisActive: false };
+    window.__dsMotion = { reduced: true, lenisActive: false, caseScrubActive: false };
     return;
   }
 
@@ -52,7 +52,7 @@ function initScrollChoreography() {
         lerp: 0.09,
         smoothWheel: true,
         prevent: (node) =>
-          Boolean(node && node.closest && node.closest("#map, .leaflet-container, [data-lenis-prevent]")),
+          Boolean(node && node.closest && node.closest("#map, .leaflet-container, [data-lenis-prevent], dialog")),
       });
       lenis.on("scroll", ScrollTrigger.update);
       tickerFn = (time) => lenis.raf(time * 1000);
@@ -60,7 +60,7 @@ function initScrollChoreography() {
       gsap.ticker.lagSmoothing(0);
     }
 
-    window.__dsMotion = { reduced: false, lenisActive: Boolean(lenis) };
+    window.__dsMotion = { reduced: false, lenisActive: Boolean(lenis), caseScrubActive: false };
 
     // Smooth internal anchor scrolling via Lenis when available
     const anchorHandler = (ev) => {
@@ -90,57 +90,30 @@ function initScrollChoreography() {
           return gsap.from(self.lines, {
             yPercent: 105,
             opacity: 0,
-            duration: 0.85,
-            stagger: 0.1,
+            duration: 0.8,
+            stagger: 0.08,
             ease: "power3.out",
           });
         },
       });
     }
 
-    // Hero copy & callout subtle entrance
-    gsap.from(".hero-copy .eyebrow, .hero-copy .hero-sub, .hero-actions, .hero-specs, .telemetry-callout", {
-      y: 18,
+    // Hero copy & detection stage subtle entrance
+    gsap.from(".hero-copy .eyebrow, .hero-copy .hero-sub, .hero-teaser, .hero-actions, .hero-detect-stage", {
+      y: 16,
       opacity: 0,
-      duration: 0.72,
-      stagger: 0.08,
+      duration: 0.65,
+      stagger: 0.07,
       ease: "power2.out",
       clearProps: "transform,opacity",
     });
 
-    // 2. Hero Earth stage parallax on scroll
-    gsap.to(".hero-earth-stage", {
-      yPercent: 12,
-      scale: 0.94,
-      ease: "none",
-      scrollTrigger: {
-        trigger: "#hero",
-        start: "top top",
-        end: "bottom top",
-        scrub: true,
-      },
-    });
-
-    // 3. Hasdeo case study clip-path reveal
-    gsap.from("#case-study-frame", {
-      clipPath: "inset(6% 0% 6% 0%)",
-      opacity: 0.82,
-      duration: 0.9,
-      ease: "power2.out",
-      clearProps: "clipPath,opacity",
-      scrollTrigger: {
-        trigger: "#case-study-frame",
-        start: "top 82%",
-        once: true,
-      },
-    });
-
-    // 4. Staggered Section 03 capability cards & Section 06 transparency cards
+    // 2. Restrained scroll-triggered reveals (opacity + 18px translateY)
     gsap.from(".capability-card", {
-      y: 26,
+      y: 18,
       opacity: 0,
-      duration: 0.65,
-      stagger: 0.12,
+      duration: 0.58,
+      stagger: 0.1,
       ease: "power2.out",
       clearProps: "transform,opacity",
       scrollTrigger: {
@@ -150,11 +123,24 @@ function initScrollChoreography() {
       },
     });
 
-    gsap.from(".trust-card", {
-      y: 22,
+    gsap.from(".case-attribution", {
+      y: 18,
       opacity: 0,
-      duration: 0.6,
-      stagger: 0.09,
+      duration: 0.55,
+      ease: "power2.out",
+      clearProps: "transform,opacity",
+      scrollTrigger: {
+        trigger: ".case-attribution",
+        start: "top 88%",
+        once: true,
+      },
+    });
+
+    gsap.from(".trust-card", {
+      y: 18,
+      opacity: 0,
+      duration: 0.55,
+      stagger: 0.08,
       ease: "power2.out",
       clearProps: "transform,opacity",
       scrollTrigger: {
@@ -164,7 +150,38 @@ function initScrollChoreography() {
       },
     });
 
-    // 5. Results reveal & real number count-up strictly when real results arrive
+    // 3. Case Study scroll-linked wipe (2016 forest -> 2025 clearing), yields instantly to manual drag/click/keys
+    const caseFrame = document.getElementById("case-study-frame");
+    const caseHandle = document.getElementById("case-slider-handle");
+    let caseScrubTrigger = null;
+    if (caseFrame && caseHandle) {
+      const scrubState = { split: 82 };
+      caseScrubTrigger = ScrollTrigger.create({
+        trigger: caseFrame,
+        start: "top 75%",
+        end: "bottom 40%",
+        scrub: 0.6,
+        onUpdate(self) {
+          if (!caseScrubTrigger) return;
+          // Progress 0 -> 82% (2016 forest), Progress 1 -> 18% (2025 clearing)
+          scrubState.split = 82 - self.progress * 64;
+          caseFrame.style.setProperty("--split", `${scrubState.split.toFixed(2)}%`);
+          caseHandle.setAttribute("aria-valuenow", String(Math.round(scrubState.split)));
+        },
+      });
+      window.__dsMotion.caseScrubActive = true;
+    }
+
+    const onCaseManual = () => {
+      if (caseScrubTrigger) {
+        caseScrubTrigger.kill();
+        caseScrubTrigger = null;
+      }
+      if (window.__dsMotion) window.__dsMotion.caseScrubActive = false;
+    };
+    window.addEventListener("ds:case-manual", onCaseManual);
+
+    // 4. Live results reveal & real number count-up strictly when real results arrive
     const onResultsReady = (ev) => {
       const detail = ev.detail || {};
       gsap.from("#results-section .metric-card, #key-findings-card, #confidence-card", {
@@ -193,7 +210,9 @@ function initScrollChoreography() {
 
     return () => {
       document.removeEventListener("click", anchorHandler);
+      window.removeEventListener("ds:case-manual", onCaseManual);
       window.removeEventListener("ds:results-ready", onResultsReady);
+      if (caseScrubTrigger) caseScrubTrigger.kill();
       if (tickerFn) gsap.ticker.remove(tickerFn);
       if (lenis) lenis.destroy();
     };

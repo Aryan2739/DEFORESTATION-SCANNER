@@ -17,6 +17,9 @@ function runSyntaxChecks() {
     "js/idb-cache.js",
     "js/exports.js",
     "js/worker.js",
+    "js/motion/hero-sweep.js",
+    "js/motion/scroll-choreography.js",
+    "js/motion/interactions.js",
     "functions/api/hansen.js",
   ];
   for (const rel of files) {
@@ -522,16 +525,28 @@ function runRepoHygieneTests() {
   for (const banned of ["device-mode-banner", "unlock-limits-link", "detectDeviceProfile", "CONSTRAINED_MAX_AREA_KM2"]) {
     assert.ok(!(html + css + appJs + workerJs).includes(banned), `Found removed identifier: ${banned}`);
   }
-  assert.ok(html.includes("styles.css?v=21"));
-  assert.ok(html.includes("js/geo.js?v=21"));
-  assert.ok(html.includes("js/confidence.js?v=21"));
-  assert.ok(html.includes("js/exports.js?v=21"));
-  assert.ok(html.includes("app.js?v=21"));
-  assert.ok(appJs.includes("./js/worker.js?v=21"));
+  assert.ok(html.includes("styles.css?v=22"));
+  assert.ok(html.includes("js/geo.js?v=22"));
+  assert.ok(html.includes("js/confidence.js?v=22"));
+  assert.ok(html.includes("js/exports.js?v=22"));
+  assert.ok(html.includes("app.js?v=22"));
+  assert.ok(html.includes("js/motion/hero-sweep.js?v=22"));
+  assert.ok(html.includes("js/motion/scroll-choreography.js?v=22"));
+  assert.ok(html.includes("js/motion/interactions.js?v=22"));
+  assert.ok(appJs.includes("./js/worker.js?v=22"));
+  // Protected worker.js remains untouched, so its internal importScripts stay pinned at ?v=21
   assert.ok(workerJs.includes("./geo.js?v=21"));
   assert.ok(workerJs.includes("./confidence.js?v=21"));
   assert.ok(workerJs.includes("./idb-cache.js?v=21"));
   assert.ok(!html.includes("SINGLE_PAIR") && html.includes('id="advanced-settings"') && html.includes('id="technical-details"') && html.includes('id="classification-rules-details"') && html.includes('id="validation-scorecard-details"'));
+  assert.ok(!/<details[^>]*id="advanced-settings"[^>]*\bopen\b/i.test(html), "advanced-settings must start collapsed");
+  assert.ok(!html.includes('href="#"') && !html.includes('href=""'), "Found dead href link in index.html");
+  assert.ok(!html.includes("The Earth is changing") && html.includes("Detect forest canopy loss from space. Directly in your browser."));
+  assert.ok(html.indexOf('id="capabilities"') < html.indexOf('id="case-study"'), "Capabilities must precede Case Study");
+  assert.ok(!html.includes("cap-meta"), "Capability card ALL-CAPS micro-tags must be removed");
+  assert.ok(html.includes("SAMPLE RESULT") && html.includes("170.9") && html.includes('id="run-sample-live-btn"'));
+  assert.ok(html.includes('<dialog id="privacy-dialog"') && html.includes('<dialog id="terms-dialog"'));
+  assert.ok(html.includes("https://www.openstreetmap.org/?mlat="));
   assert.ok(html.includes("GIS &amp; Data Exports") && html.includes('id="dl-png-pair"'));
 
   // Confirm legacy files archived cleanly and docs contain no emojis or em/en dashes
@@ -546,7 +561,7 @@ function runRepoHygieneTests() {
     assert.ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(content), `Emoji found in ${doc}`);
   }
   assert.ok(!(html + appJs + workerJs).includes("legacy/"));
-  console.log("PASS repo hygiene, legacy archive, docs, and ?v=21 cache-busters");
+  console.log("PASS repo hygiene, legacy archive, docs, layout invariants, and ?v=22 frontend cache-busters");
 }
 
 runSyntaxChecks();

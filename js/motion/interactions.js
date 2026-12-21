@@ -2,6 +2,7 @@
 // - 3D card tilt + specular border spotlight on capability cards
 // - Restrained magnetic hover on primary CTA buttons
 // - Pointer, touch, and keyboard draggable Hasdeo Arand comparison slider
+//   (notifies scroll choreography to yield scrub immediately on manual control)
 
 function initCardTilt() {
   const canHover = window.matchMedia("(hover: hover)").matches;
@@ -19,8 +20,8 @@ function initCardTilt() {
       rafId = requestAnimationFrame(() => {
         card.style.setProperty("--mx", `${(px * 100).toFixed(1)}%`);
         card.style.setProperty("--my", `${(py * 100).toFixed(1)}%`);
-        const rotY = (px - 0.5) * 9;   // max +/- 4.5 deg
-        const rotX = (0.5 - py) * 9;   // max +/- 4.5 deg
+        const rotY = (px - 0.5) * 9;
+        const rotX = (0.5 - py) * 9;
         card.style.transform = `perspective(1000px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg)`;
       });
     });
@@ -56,9 +57,23 @@ function initCaseStudySlider() {
   const handle = document.getElementById("case-slider-handle");
   if (!frame || !handle) return;
 
-  let pct = 50;
+  let pct = parseFloat(handle.getAttribute("aria-valuenow")) || 50;
   let dragging = false;
   let rafId = null;
+  let manualNotified = false;
+
+  const notifyManual = () => {
+    if (manualNotified) return;
+    manualNotified = true;
+    window.dispatchEvent(new CustomEvent("ds:case-manual"));
+  };
+
+  const readCurrentPct = () => {
+    const raw = parseFloat(frame.style.getPropertyValue("--split"));
+    if (Number.isFinite(raw)) return raw;
+    const aria = parseFloat(handle.getAttribute("aria-valuenow"));
+    return Number.isFinite(aria) ? aria : pct;
+  };
 
   const applySplit = (nextPct) => {
     pct = Math.max(0, Math.min(100, nextPct));
@@ -76,6 +91,7 @@ function initCaseStudySlider() {
   };
 
   const onPointerDown = (ev) => {
+    notifyManual();
     dragging = true;
     try {
       handle.setPointerCapture(ev.pointerId);
@@ -97,6 +113,7 @@ function initCaseStudySlider() {
   handle.addEventListener("pointerdown", onPointerDown);
   frame.addEventListener("pointerdown", (ev) => {
     if (ev.target === handle || handle.contains(ev.target)) return;
+    notifyManual();
     setFromClientX(ev.clientX);
     dragging = true;
   });
@@ -106,18 +123,14 @@ function initCaseStudySlider() {
 
   handle.addEventListener("keydown", (ev) => {
     const step = ev.shiftKey ? 10 : 5;
-    if (ev.key === "ArrowLeft") {
+    if (ev.key === "ArrowLeft" || ev.key === "ArrowRight" || ev.key === "Home" || ev.key === "End") {
       ev.preventDefault();
-      applySplit(pct - step);
-    } else if (ev.key === "ArrowRight") {
-      ev.preventDefault();
-      applySplit(pct + step);
-    } else if (ev.key === "Home") {
-      ev.preventDefault();
-      applySplit(0);
-    } else if (ev.key === "End") {
-      ev.preventDefault();
-      applySplit(100);
+      notifyManual();
+      const base = readCurrentPct();
+      if (ev.key === "ArrowLeft") applySplit(base - step);
+      else if (ev.key === "ArrowRight") applySplit(base + step);
+      else if (ev.key === "Home") applySplit(0);
+      else if (ev.key === "End") applySplit(100);
     }
   });
 }

@@ -3,17 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Deforestation Scanner | Earth Observation Platform</title>
+  <title>Deforestation Scanner | Browser-Based Canopy Loss Detection</title>
   <meta name="description" content="Detect canopy loss directly in your browser using cloud-masked Sentinel-2 L2A imagery and Hansen Global Forest Change (GFC) 2000-2025 validation, with zero server uploads." />
   <link rel="canonical" href="https://deforestation-scanner.tech/" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Deforestation Scanner" />
-  <meta property="og:title" content="Deforestation Scanner | Earth Observation Platform" />
+  <meta property="og:title" content="Deforestation Scanner | Browser-Based Canopy Loss Detection" />
   <meta property="og:description" content="Browser-based canopy loss detector powered by cloud-masked Sentinel-2 L2A composites with Hansen GFC 2000-2025 accuracy validation and open GIS exports." />
   <meta property="og:url" content="https://deforestation-scanner.tech/" />
   <meta property="og:image" content="https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-001.png" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Deforestation Scanner | Earth Observation Platform" />
+  <meta name="twitter:title" content="Deforestation Scanner | Browser-Based Canopy Loss Detection" />
   <meta name="twitter:description" content="Browser-based canopy loss detector powered by cloud-masked Sentinel-2 L2A composites with Hansen GFC 2000-2025 accuracy validation and open GIS exports." />
   <meta name="twitter:image" content="https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-001.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -21,7 +21,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
-  <link rel="stylesheet" href="styles.css?v=21" />
+  <link rel="stylesheet" href="styles.css?v=22" />
 </head>
 <body>
   <!-- MINIMAL FLOATING HEADER -->
@@ -36,75 +36,141 @@
         <span class="brand-text">Deforestation Scanner</span>
       </a>
       <nav class="nav-links" aria-label="Primary navigation">
-        <a href="#workspace">Explore</a>
+        <a href="#capabilities">Capabilities</a>
         <a href="#case-study">Case Study</a>
-        <a href="docs/methodology.md" target="_blank" rel="noopener">Methodology</a>
-        <a href="#transparency">Docs</a>
+        <a href="#workspace">Explore</a>
+        <a href="docs/methodology.md" target="_blank" rel="noopener noreferrer">Methodology</a>
       </nav>
       <a class="nav-cta" href="#workspace">Launch Workspace</a>
     </div>
   </header>
 
   <main>
-    <!-- SECTION 01: CINEMATIC HERO -->
-    <section class="hero-section" id="hero" aria-label="Earth observation hero">
-      <div class="hero-earth-stage" aria-hidden="true">
-        <img
-          class="hero-earth-fallback"
-          id="hero-earth-fallback"
-          src="https://raw.githubusercontent.com/mrdoob/three.js/r174/examples/textures/planets/earth_atmos_2048.jpg"
-          alt="NASA Blue Marble satellite view of Earth"
-          onerror="this.style.opacity='0'"
-        />
-        <div class="hero-earth-canvas" id="hero-earth-canvas"></div>
-        <div class="hero-stage-vignette"></div>
-      </div>
-
-      <div class="section-shell hero-inner">
+    <!-- SECTION 01: PRODUCT-SPECIFIC HERO WITH LIVE HASDEO DETECTION SPLIT-SCREEN -->
+    <section class="hero-section" id="hero" aria-label="Deforestation Scanner hero">
+      <div class="section-shell hero-grid">
         <div class="hero-copy">
-          <div class="eyebrow">EARTH OBSERVATION</div>
-          <h1 class="hero-title" id="hero-title">The Earth is changing. See it from above.</h1>
-          <p class="hero-sub">Detect multi-spectral canopy loss across any landscape directly inside your browser using Sentinel-2 L2A imagery and Hansen global reference data.</p>
+          <div class="eyebrow">SENTINEL-2 L2A &middot; HANSEN GFC-2025-v1.13</div>
+          <h1 class="hero-title" id="hero-title">Detect forest canopy loss from space. Directly in your browser.</h1>
+          <p class="hero-sub">Run Sentinel-2 spectral change detection with Hansen reference validation inside a local Web Worker, with zero server uploads.</p>
           <div class="hero-actions">
             <a class="btn-primary btn-magnetic" href="#workspace">Explore the Platform</a>
-            <a class="btn-ghost" href="#case-study">View Case Study</a>
+            <a class="btn-ghost" href="#results">View Sample Result</a>
           </div>
-          <div class="hero-specs">
-            <span>Browser-Based Processing</span>
-            <span class="spec-sep" aria-hidden="true">|</span>
-            <span>Sentinel-2 L2A</span>
-            <span class="spec-sep" aria-hidden="true">|</span>
-            <span>Open GIS Exports</span>
-          </div>
+          <a class="hero-teaser" href="#case-study">
+            <span class="teaser-dot" aria-hidden="true"></span>
+            <span>Featured investigation: Hasdeo Arand, 2016-2025 (~1,013 ha cleared) -&gt;</span>
+          </a>
         </div>
 
-        <div class="hero-telemetry-rail" aria-hidden="true">
-          <div class="telemetry-callout">
-            <i class="tick"></i>
-            <span>SENTINEL-2 &middot; 10M IMAGERY</span>
+        <div class="hero-detect-stage">
+          <div class="hero-detect-frame" id="hero-detect-frame" style="--hero-split: 54%;">
+            <div class="hero-detect-after">
+              <img
+                src="https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-001.png"
+                alt="Hasdeo Arand PEKB coal mine in 2025 showing cleared terrain"
+                onerror="this.src='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=82.70,22.76,82.92,22.885&bboxSR=4326&size=800,450&imageSR=3857&format=jpg&f=image'"
+              />
+            </div>
+            <div class="hero-detect-before">
+              <img
+                src="https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-000.png"
+                alt="Hasdeo Arand forest canopy in 2016 before mine expansion"
+                onerror="this.src='https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=82.70,22.76,82.92,22.885&bboxSR=4326&size=800,450&imageSR=3857&format=jpg&f=image'"
+              />
+            </div>
+            <div class="hero-scan-line" aria-hidden="true"></div>
+            <button
+              type="button"
+              class="hero-detect-handle"
+              id="hero-detect-handle"
+              role="slider"
+              aria-label="Sweep between 2016 forest baseline and 2025 cleared terrain in Hasdeo Arand"
+              aria-valuemin="8"
+              aria-valuemax="92"
+              aria-valuenow="54"
+            >
+              <span aria-hidden="true">&lt;&gt;</span>
+            </button>
+            <div class="hero-detect-tag tag-left">2016 BASELINE</div>
+            <div class="hero-detect-tag tag-right">2025 CLEARING</div>
+            <div class="hero-detect-bar">
+              <span class="detect-chip"><i class="chip-swatch" aria-hidden="true"></i>dNDVI / clearing highlight</span>
+              <span class="detect-coords">HASDEO ARAND &middot; 22.82N, 82.81E</span>
+            </div>
           </div>
-          <div class="telemetry-callout">
-            <i class="tick"></i>
-            <span>HANSEN GFC &middot; 2000-2025</span>
-          </div>
-          <div class="telemetry-callout">
-            <i class="tick"></i>
-            <span>LOCAL BROWSER ENGINE</span>
-          </div>
+          <p class="hero-detect-caption">Published PlanetScope reference frames (hover or drag to pause and inspect).</p>
         </div>
       </div>
     </section>
 
-    <!-- SECTION 02: HASDEO ARAND CASE STUDY -->
+    <!-- SECTION 02: PLATFORM CAPABILITIES -->
+    <section class="editorial-section surface-graphite" id="capabilities">
+      <div class="section-shell">
+        <div class="section-head">
+          <div class="eyebrow">02 &middot; PLATFORM CAPABILITIES</div>
+          <h2 class="section-title">How it works from orbit to report.</h2>
+        </div>
+
+        <div class="capabilities-grid">
+          <article class="capability-card" data-tilt>
+            <div class="cap-media">
+              <img
+                src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-63.65,-10.85,-63.25,-10.625&bboxSR=4326&size=800,450&imageSR=3857&format=jpg&f=image"
+                alt="Satellite view of the Rondonia deforestation frontier in Brazil"
+                onerror="this.src='https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-000.png'"
+              />
+              <span class="cap-index">01</span>
+            </div>
+            <div class="cap-body">
+              <h3>Explore</h3>
+              <p>Select any custom bounding box or built-in deforestation frontier directly over live satellite and street basemaps.</p>
+            </div>
+          </article>
+
+          <article class="capability-card" data-tilt>
+            <div class="cap-media">
+              <img
+                src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=82.70,22.76,82.92,22.885&bboxSR=4326&size=800,450&imageSR=3857&format=jpg&f=image"
+                alt="Satellite view of Hasdeo Arand forest and PEKB mine in India"
+                onerror="this.src='https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-001.png'"
+              />
+              <span class="cap-index">02</span>
+            </div>
+            <div class="cap-body">
+              <h3>Investigate</h3>
+              <p>Build cloud-masked Sentinel-2 NDVI, NBR, and NDWI composites locally in your browser with cancel control and caching.</p>
+            </div>
+          </article>
+
+          <article class="capability-card" data-tilt>
+            <div class="cap-media">
+              <img
+                src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=117.20,0.89,117.60,1.115&bboxSR=4326&size=800,450&imageSR=3857&format=jpg&f=image"
+                alt="Satellite view of East Kalimantan landscape in Borneo, Indonesia"
+                onerror="this.src='https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-001.png'"
+              />
+              <span class="cap-index">03</span>
+            </div>
+            <div class="cap-body">
+              <h3>Understand</h3>
+              <p>Inspect Low, Moderate, and High confidence tiers, compare against Hansen GFC-2025-v1.13, and export open GIS reports.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 03: FULL HASDEO ARAND CASE STUDY -->
     <section class="editorial-section" id="case-study">
       <div class="section-shell">
         <div class="section-head">
-          <div class="eyebrow">02 &middot; CASE STUDY</div>
+          <div class="eyebrow">03 &middot; CASE STUDY</div>
           <h2 class="section-title">A forest doesn't disappear overnight.</h2>
-          <p class="section-sub">Compare published PlanetScope satellite imagery of the Parsa East and Kente Basan (PEKB) coal mine expansion in Hasdeo Arand, Chhattisgarh, India.</p>
+          <p class="section-sub">Compare published PlanetScope satellite imagery of the Parsa East and Kente Basan (PEKB) coal mine expansion in Hasdeo Arand, Chhattisgarh, India. Scroll or drag the handle to wipe from 2016 forest toward 2025 clearing.</p>
         </div>
 
-        <div class="case-study-frame" id="case-study-frame" style="--split: 50%;">
+        <div class="case-study-frame" id="case-study-frame" style="--split: 82%;">
           <div class="case-img-after">
             <img
               id="hero-after"
@@ -130,7 +196,7 @@
             aria-label="Compare 2016 before and 2025 after satellite imagery"
             aria-valuemin="0"
             aria-valuemax="100"
-            aria-valuenow="50"
+            aria-valuenow="82"
           >
             <span class="handle-arrows" aria-hidden="true">&lt;&gt;</span>
           </button>
@@ -144,68 +210,8 @@
             <strong>~1,013 ha cleared by 2025</strong>
           </div>
           <div class="case-note">
-            <p>Source imagery: published PlanetScope case study referenced from <a href="https://sgveeravalli.com/blog/2025/hasdeoarand/" target="_blank" rel="noopener">sgveeravalli.com/blog/2025/hasdeoarand</a>. These frames illustrate the reference case study and are separate from the live Sentinel-2 L2A analysis engine in the workspace below.</p>
+            <p>Source imagery: published PlanetScope case study referenced from <a href="https://sgveeravalli.com/blog/2025/hasdeoarand/" target="_blank" rel="noopener noreferrer">sgveeravalli.com/blog/2025/hasdeoarand</a>. These frames illustrate the reference case study and are separate from the live Sentinel-2 L2A analysis engine in the workspace below.</p>
           </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- SECTION 03: PLATFORM CAPABILITIES -->
-    <section class="editorial-section surface-graphite" id="capabilities">
-      <div class="section-shell">
-        <div class="section-head">
-          <div class="eyebrow">03 &middot; PLATFORM CAPABILITIES</div>
-          <h2 class="section-title">From raw orbit to decision-ready evidence.</h2>
-        </div>
-
-        <div class="capabilities-grid">
-          <article class="capability-card" data-tilt>
-            <div class="cap-media">
-              <img
-                src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=-63.65,-10.85,-63.25,-10.625&bboxSR=4326&size=800,450&imageSR=3857&format=jpg&f=image"
-                alt="Satellite view of the Rondonia deforestation frontier in Brazil"
-                onerror="this.src='https://raw.githubusercontent.com/mrdoob/three.js/r174/examples/textures/planets/earth_atmos_2048.jpg'"
-              />
-              <span class="cap-index">01</span>
-            </div>
-            <div class="cap-body">
-              <h3>Explore</h3>
-              <p>Inspect any custom bounding box or built-in deforestation frontier directly over live Esri World Imagery and OpenStreetMap basemaps.</p>
-              <div class="cap-meta">SENTINEL-2 L2A &middot; GLOBAL COVERAGE</div>
-            </div>
-          </article>
-
-          <article class="capability-card" data-tilt>
-            <div class="cap-media">
-              <img
-                src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=82.70,22.76,82.92,22.885&bboxSR=4326&size=800,450&imageSR=3857&format=jpg&f=image"
-                alt="Satellite view of Hasdeo Arand forest and PEKB mine in India"
-                onerror="this.src='https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-001.png'"
-              />
-              <span class="cap-index">02</span>
-            </div>
-            <div class="cap-body">
-              <h3>Investigate</h3>
-              <p>Cloud-masked NDVI, NBR, and NDWI median composites run locally in a Web Worker with cancel control and persistent IndexedDB caching.</p>
-              <div class="cap-meta">LOCAL WEB WORKER &middot; NO UPLOADS</div>
-            </div>
-          </article>
-
-          <article class="capability-card" data-tilt>
-            <div class="cap-media">
-              <img
-                src="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export?bbox=117.20,0.89,117.60,1.115&bboxSR=4326&size=800,450&imageSR=3857&format=jpg&f=image"
-                alt="Satellite view of East Kalimantan landscape in Borneo, Indonesia"
-                onerror="this.src='https://raw.githubusercontent.com/mrdoob/three.js/r174/examples/textures/planets/earth_atmos_2048.jpg'"
-              />
-              <span class="cap-index">03</span>
-            </div>
-            <div class="cap-body">
-              <h3>Understand</h3>
-              <p>Rule-based Low, Moderate, and High evidence tiers pair with strict and buffered checks against Hansen GFC-2025-v1.13 reference data.</p>
-              <div class="cap-meta">REFERENCE DATA VALIDATION &middot; OPEN EXPORTS</div>
-            </div>
-          </article>
         </div>
       </div>
     </section>
@@ -266,7 +272,10 @@
 
             <!-- ADVANCED SETTINGS (COLLAPSED BY DEFAULT) -->
             <details class="expander" id="advanced-settings">
-              <summary>Advanced settings</summary>
+              <summary>
+                <span>Advanced settings</span>
+                <span class="summary-preview" id="adv-settings-preview">20 m/px &middot; &lt;=20% cloud &middot; Oct-Dec</span>
+              </summary>
               <div class="expander-body advanced-stack">
                 <div class="adv-group">
                   <div class="adv-title">Coordinates (WGS84)</div>
@@ -333,7 +342,7 @@
 
             <div class="sidebar-telemetry">
               <div id="telemetry-text"></div>
-              <a id="osm-link" href="#" target="_blank" rel="noopener">View on OpenStreetMap</a>
+              <a id="osm-link" href="https://www.openstreetmap.org/?mlat=22.8245&amp;mlon=82.8100#map=12/22.8245/82.8100" target="_blank" rel="noopener noreferrer">View on OpenStreetMap</a>
             </div>
 
             <section id="status-box" class="status-box hidden" role="status" aria-live="polite"></section>
@@ -371,15 +380,92 @@
       </div>
     </section>
 
-    <!-- SECTION 05: RESULTS DASHBOARD -->
+    <!-- SECTION 05: ANALYSIS RESULTS DASHBOARD -->
     <section class="results-band" id="results">
       <div class="section-shell">
-        <section id="empty-state" class="empty-card">
-          <div class="eyebrow">05 &middot; RESULTS DASHBOARD</div>
-          <h2 class="empty-title">Ready for your first observation.</h2>
-          <p class="empty-sub">Choose a region preset or click the map above, select the years to compare, and press <strong>Run analysis</strong>. Plain-English findings, confidence tiers, validation checks, and open GIS exports will appear here.</p>
+        <!-- PRE-LOADED SAMPLE RESULT PREVIEW (REPLACED IMMEDIATELY WHEN A LIVE SCAN STARTS) -->
+        <section id="empty-state" class="sample-preview-card" aria-label="Sample Result Preview">
+          <div class="sample-preview-head">
+            <div>
+              <div class="sample-badge-row">
+                <span class="sample-badge">SAMPLE RESULT &middot; HASDEO ARAND 2023 vs 2024</span>
+                <span class="sample-subnote">Run a scan above to analyze live satellite imagery.</span>
+              </div>
+              <h2 class="section-title">Example Result Preview</h2>
+            </div>
+            <button type="button" id="run-sample-live-btn" class="btn-primary btn-magnetic btn-sm">Run this scan live</button>
+          </div>
+
+          <div class="key-findings-card sample-kf">
+            <div class="p-label">Key Findings (Verified 20 m Reference Run)</div>
+            <p class="key-findings-text">Detected 170.9 ha of canopy loss between 2023 and 2024 (OCT - DEC), with 94.8% showing strong clearing signals. That spans 8 disturbance patches, with 76.2% overlapping Hansen global reference data.</p>
+            <p class="hansen-highlight">130.3 ha matched | GFC-2025-v1.13 (through 2025) | Preview values are separate from live exports.</p>
+          </div>
+
+          <div class="metrics-grid metrics-four">
+            <div class="metric-card"><div class="metric-label">Baseline canopy (ha)</div><div class="metric-val">2,836</div></div>
+            <div class="metric-card metric-disturbance"><div class="metric-label">Potential canopy loss (ha)</div><div class="metric-val">170.9</div></div>
+            <div class="metric-card metric-warning"><div class="metric-label">Canopy change (%)</div><div class="metric-val">6.03%</div></div>
+            <div class="metric-card"><div class="metric-label">Hansen reference match</div><div class="metric-val">76.2%</div></div>
+          </div>
+
+          <div class="secondary-stats-line">
+            <span>Disturbance patches: <strong>8</strong></span>
+            <span class="spec-sep" aria-hidden="true">|</span>
+            <span>Estimated biomass CO2 equivalent: <strong>58,978</strong> t</span>
+            <span class="spec-sep" aria-hidden="true">|</span>
+            <span>Resolution: <strong>20 m/px</strong> (MGRS-44QPL)</span>
+          </div>
+
+          <div class="confidence-card sample-conf">
+            <div class="p-label">Signal Confidence</div>
+            <div class="conf-table-wrap">
+              <table class="conf-table">
+                <thead>
+                  <tr>
+                    <th>Tier</th>
+                    <th>Detected loss</th>
+                    <th>What it means</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="conf-tier-cell"><i class="swatch swatch-low" style="margin-right:6px;vertical-align:middle;"></i>Low</td>
+                    <td class="conf-metric-cell">
+                      <div class="conf-bar-wrap">
+                        <div class="conf-bar-track"><div class="conf-bar-fill conf-bar-low" style="width:0.8%;"></div></div>
+                        <span class="conf-bar-stats">1.3 ha (0.8%)</span>
+                      </div>
+                    </td>
+                    <td>Mild greenness change or later recovery</td>
+                  </tr>
+                  <tr>
+                    <td class="conf-tier-cell"><i class="swatch swatch-mod" style="margin-right:6px;vertical-align:middle;"></i>Moderate</td>
+                    <td class="conf-metric-cell">
+                      <div class="conf-bar-wrap">
+                        <div class="conf-bar-track"><div class="conf-bar-fill conf-bar-mod" style="width:4.4%;"></div></div>
+                        <span class="conf-bar-stats">7.4 ha (4.4%)</span>
+                      </div>
+                    </td>
+                    <td>Drop in both greenness and moisture</td>
+                  </tr>
+                  <tr>
+                    <td class="conf-tier-cell"><i class="swatch swatch-high" style="margin-right:6px;vertical-align:middle;"></i>High</td>
+                    <td class="conf-metric-cell">
+                      <div class="conf-bar-wrap">
+                        <div class="conf-bar-track"><div class="conf-bar-fill conf-bar-high" style="width:94.8%;"></div></div>
+                        <span class="conf-bar-stats">162.2 ha (94.8%)</span>
+                      </div>
+                    </td>
+                    <td>Sharp dual-signal drop or persistent multi-year loss</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </section>
 
+        <!-- LIVE RESULTS SECTION -->
         <section id="results-section" class="hidden">
           <div id="print-report-header" class="print-only">
             <div class="print-kicker">DEFORESTATION SCANNER | SPECTRAL CANOPY LOSS REPORT</div>
@@ -585,36 +671,74 @@
       </div>
       <div>
         <div class="footer-head">Documentation</div>
-        <a class="footer-link" href="docs/methodology.md" target="_blank" rel="noopener">Methodology</a>
-        <a class="footer-link" href="docs/data-sources.md" target="_blank" rel="noopener">Data Sources &amp; Attribution</a>
-        <a class="footer-link" href="docs/privacy.md" target="_blank" rel="noopener">Privacy &amp; Local Storage</a>
+        <a class="footer-link" href="docs/methodology.md" target="_blank" rel="noopener noreferrer">Methodology</a>
+        <a class="footer-link" href="docs/data-sources.md" target="_blank" rel="noopener noreferrer">Data Sources &amp; Attribution</a>
+        <a class="footer-link" href="docs/privacy.md" target="_blank" rel="noopener noreferrer">Privacy &amp; Local Storage</a>
       </div>
       <div>
         <div class="footer-head">Project</div>
-        <a class="footer-link" href="https://github.com/Aryan2739/DEFORESTATION-SCANNER" target="_blank" rel="noopener">GitHub Repository</a>
-        <a class="footer-link" href="#" id="open-privacy">Privacy Notice</a>
-        <a class="footer-link" href="#" id="open-terms">Terms &amp; Conditions</a>
+        <a class="footer-link" href="https://github.com/Aryan2739/DEFORESTATION-SCANNER" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+        <button type="button" class="footer-link footer-link-btn" id="open-privacy">Privacy Notice</button>
+        <button type="button" class="footer-link footer-link-btn" id="open-terms">Terms &amp; Conditions</button>
         <a class="footer-link" id="contact-link" href="mailto:konoha.labs0@gmail.com">Inquiries: konoha.labs0@gmail.com</a>
       </div>
     </div>
   </footer>
 
-  <!-- MODAL -->
-  <div id="modal-overlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <button type="button" id="modal-close" class="modal-close" aria-label="Close modal">&times;</button>
-      <div id="modal-body"></div>
+  <!-- NATIVE ACCESSIBLE DIALOGS -->
+  <dialog id="privacy-dialog" class="info-dialog" aria-labelledby="privacy-dialog-title">
+    <div class="dialog-header">
+      <h3 id="privacy-dialog-title">Privacy Notice &amp; Local Storage</h3>
+      <button type="button" class="dialog-close" data-close-dialog="privacy-dialog" aria-label="Close Privacy Notice">&times;</button>
     </div>
-  </div>
+    <div class="dialog-body">
+      <p>Deforestation Scanner requires no accounts, logins, or backend database. Cloud masking, compositing, confidence scoring, and exports run locally inside your browser Web Worker.</p>
+      <h4>External endpoints that receive requests</h4>
+      <ul>
+        <li><strong>AWS Earth Search (Element 84):</strong> receives bounding-box coordinates, date/month range, and cloud limit for Sentinel-2 L2A STAC queries and COG byte-range reads.</li>
+        <li><strong>Cloudflare Pages Function (<code>/api/hansen</code>) &amp; Google Cloud Public Datasets:</strong> when Compare to Hansen is enabled, receives only whitelisted 10x10-degree Hansen tile filenames and HTTP <code>Range</code> headers. Valid chunks may be edge-cached (<code>max-age=86400</code>); errors are never cached.</li>
+        <li><strong>Photon (Komoot) &amp; Open-Meteo Geocoding:</strong> receive free-text place names only when you run a search. Coordinate inputs are parsed locally.</li>
+        <li><strong>Basemaps &amp; CDNs (Esri, OpenStreetMap, jsDelivr, unpkg, Google Fonts):</strong> receive standard browser tile and asset requests.</li>
+        <li><strong>Cloudflare Web Analytics:</strong> cookieless aggregate page-view counts.</li>
+      </ul>
+      <h4>Local IndexedDB cache &amp; clearing data</h4>
+      <p>Finished Sentinel-2 composites are stored locally in IndexedDB (<code>deforestation-scanner-cache</code> / <code>composites</code>) with a strict LRU cap of 6 entries so repeat scans reload instantly. Field notes stay only in the current tab. To delete cached composites at any time, clear site data/storage for this origin in your browser settings.</p>
+      <div class="dialog-links">
+        <a href="docs/privacy.md" target="_blank" rel="noopener noreferrer">Full Privacy Documentation</a>
+        <a href="https://github.com/Aryan2739/DEFORESTATION-SCANNER" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="terms-dialog" class="info-dialog" aria-labelledby="terms-dialog-title">
+    <div class="dialog-header">
+      <h3 id="terms-dialog-title">Terms &amp; Conditions</h3>
+      <button type="button" class="dialog-close" data-close-dialog="terms-dialog" aria-label="Close Terms and Conditions">&times;</button>
+    </div>
+    <div class="dialog-body">
+      <p>Deforestation Scanner is a free, open-source tool intended for education, journalism, exploration, and preliminary geospatial research. Automated spectral estimates are provided "as is" without warranty of any kind.</p>
+      <h4>Scientific limitations</h4>
+      <ul>
+        <li>Spectral indices (NDVI, NBR, NDWI) detect drops in vegetation greenness and moisture, not legal land-use change or permanent deforestation.</li>
+        <li>Wildfires, dry-season leaf-fall, crop harvests, shadows, and 30 m Landsat reference timing differences can resemble or diverge from canopy loss.</li>
+        <li>Always corroborate significant findings with field verification or high-resolution imagery before making operational, legal, or policy decisions.</li>
+      </ul>
+      <p>You are responsible for how you interpret, cite, and apply exported GIS files and reports. Area limits apply per resolution: 10 m up to 150 km&sup2;, 20 m up to 500 km&sup2;, and 40 m up to 900 km&sup2;.</p>
+      <div class="dialog-links">
+        <a href="docs/methodology.md" target="_blank" rel="noopener noreferrer">Methodology Documentation</a>
+        <a href="https://github.com/Aryan2739/DEFORESTATION-SCANNER" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
+      </div>
+    </div>
+  </dialog>
 
   <!-- Core mapping, charts, and untouched analysis modules -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script src="js/geo.js?v=21"></script>
-  <script src="js/confidence.js?v=21"></script>
-  <script src="js/exports.js?v=21"></script>
-  <script src="app.js?v=21"></script>
+  <script src="js/geo.js?v=22"></script>
+  <script src="js/confidence.js?v=22"></script>
+  <script src="js/exports.js?v=22"></script>
+  <script src="app.js?v=22"></script>
 
   <!-- Approved animation libraries (no build step) -->
   <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
@@ -623,9 +747,9 @@
   <script defer src="https://cdn.jsdelivr.net/npm/lenis@1.3.1/dist/lenis.min.js"></script>
 
   <!-- Isolated motion presentation layer -->
-  <script type="module" src="js/motion/earth-hero.js?v=21"></script>
-  <script type="module" src="js/motion/scroll-choreography.js?v=21"></script>
-  <script type="module" src="js/motion/interactions.js?v=21"></script>
+  <script type="module" src="js/motion/hero-sweep.js?v=22"></script>
+  <script type="module" src="js/motion/scroll-choreography.js?v=22"></script>
+  <script type="module" src="js/motion/interactions.js?v=22"></script>
 
   <!-- Cloudflare Web Analytics -->
   <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "23c05d76c97e4675bec8ac857183a3b4"}'></script>

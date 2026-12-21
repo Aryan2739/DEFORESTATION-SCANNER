@@ -61,6 +61,20 @@ function isTouchMobileViewport() {
 
 const el = (id) => document.getElementById(id);
 
+function updateAdvancedSummary() {
+  const preview = el("adv-settings-preview");
+  if (!preview) return;
+  const resVal = el("res")?.value || "20";
+  const cloudVal = el("max-cloud")?.value || "20";
+  const m1Idx = parseInt(el("m1")?.value || "10", 10) - 1;
+  const m2Idx = parseInt(el("m2")?.value || "12", 10) - 1;
+  const fmt = (idx) => {
+    const raw = MONTH_NAMES[idx] || "OCT";
+    return raw.charAt(0) + raw.slice(1).toLowerCase();
+  };
+  preview.textContent = `${resVal} m/px \u00b7 <=${cloudVal}% cloud \u00b7 ${fmt(m1Idx)}-${fmt(m2Idx)}`;
+}
+
 function updateTelemetryStrip() {
   const res = parseInt(el("res").value, 10);
   const maxKm2 = appConfig.max_area_by_res[res] || 500;
@@ -72,7 +86,10 @@ function updateTelemetryStrip() {
     `<b>Projection</b> ${crs} &nbsp;|&nbsp; <b>Footprint</b> ${area.toFixed(1)} km&sup2; (Limit at ${res}m: ${maxKm2} km&sup2;)`;
   const cLat = (s + n) / 2;
   const cLon = (w + e) / 2;
-  el("osm-link").href = `https://www.openstreetmap.org/#map=12/${cLat.toFixed(4)}/${cLon.toFixed(4)}`;
+  const latStr = cLat.toFixed(4);
+  const lonStr = cLon.toFixed(4);
+  el("osm-link").href = `https://www.openstreetmap.org/?mlat=${latStr}&mlon=${lonStr}#map=12/${latStr}/${lonStr}`;
+  updateAdvancedSummary();
 }
 
 function syncInputsFromBbox() {
@@ -529,7 +546,13 @@ function renderConfidence(conf) {
     track.className = "conf-bar-track";
     const fill = document.createElement("div");
     fill.className = `conf-bar-fill ${barClass}`;
-    fill.style.width = `${Math.max(0, Math.min(100, Number(stats.pct) || 0))}%`;
+    const targetPct = Math.max(0, Math.min(100, Number(stats.pct) || 0));
+    fill.style.width = "0%";
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        fill.style.width = `${targetPct}%`;
+      });
+    });
     track.appendChild(fill);
     const statLine = document.createElement("span");
     statLine.className = "conf-bar-stats";
@@ -838,7 +861,7 @@ function cancelAnalysis() {
 
 function ensureWorker() {
   if (analysisWorker) return analysisWorker;
-  analysisWorker = new Worker("./js/worker.js?v=21");
+  analysisWorker = new Worker("./js/worker.js?v=22");
 
   analysisWorker.onmessage = (ev) => {
     const msg = ev.data;
@@ -937,6 +960,9 @@ function runAnalysis(profileOverride = null) {
     return;
   }
 
+  // Immediately dismiss Sample Result Preview once a real analysis starts
+  const emptyPreview = el("empty-state");
+  if (emptyPreview) emptyPreview.classList.add("hidden");
   clearResultMapOverlays();
   setRunningState(true);
   showStatus("Starting client-side Sentinel-2 L2A worker (AWS Earth Search)... Processing runs locally in your browser.");
@@ -993,9 +1019,12 @@ function init() {
     const a = parseInt(el("m1").value, 10);
     const b = parseInt(el("m2").value, 10);
     el("months-display").textContent = `${MONTH_NAMES[a - 1]} - ${MONTH_NAMES[b - 1]}`;
+    updateAdvancedSummary();
   };
   el("m1").addEventListener("change", updateMonthLabel);
   el("m2").addEventListener("change", updateMonthLabel);
+  el("max-cloud").addEventListener("input", updateAdvancedSummary);
+  el("max-cloud").addEventListener("change", updateAdvancedSummary);
 
   el("y2").addEventListener("input", () => {
     el("hansen-year-note").classList.toggle("hidden", parseInt(el("y2").value, 10) <= 2025);
@@ -1052,6 +1081,27 @@ function init() {
 
   el("run-btn").addEventListener("click", () => runAnalysis());
   el("cancel-btn").addEventListener("click", cancelAnalysis);
+  const sampleLiveBtn = el("run-sample-live-btn");
+  if (sampleLiveBtn) {
+    sampleLiveBtn.addEventListener("click", () => {
+      const hasdeoName = "Hasdeo Arand PEKB Mine, India";
+      el("region-preset").value = hasdeoName;
+      currentBbox = [...appConfig.regions[hasdeoName]];
+      el("y1").value = "2023";
+      el("y2").value = "2024";
+      el("m1").value = "10";
+      el("m2").value = "12";
+      el("res").value = "20";
+      el("max-cloud").value = "20";
+      el("check-acc").checked = true;
+      el("timeline").checked = false;
+      updateMonthLabel();
+      el("hansen-year-note").classList.add("hidden");
+      syncInputsFromBbox();
+      el("workspace").scrollIntoView({ behavior: "smooth" });
+      runAnalysis();
+    });
+  }
 
   // Tabs
   document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -1150,28 +1200,26 @@ function init() {
     window.print();
   });
 
-  // Modals
-  el("open-privacy").addEventListener("click", (e) => {
-    e.preventDefault();
-    el("modal-body").innerHTML = `
-      <h3>Privacy Policy &amp; Data Notice</h3>
-      <p><b>1. Client-side processing:</b> All satellite processing runs directly inside your browser using a Web Worker. Coordinates and dates you select are sent directly to AWS Earth Search (Element 84) for Sentinel-2 L2A Cloud Optimized GeoTIFF windows. When Hansen validation is enabled, byte-range tile requests are streamed through the same-origin <code>/api/hansen</code> Cloudflare Pages Function from Google Cloud Public Datasets. Place searches are sent to Photon (Komoot) with Open-Meteo Geocoding as fallback. No personal data is stored on a backend server.</p>
-      <p><b>2. Please read before using the results:</b> Spectral canopy loss does not prove permanent deforestation. Verify results with field visits or high-resolution imagery.</p>
-      <p><b>3. Area limits:</b> 10 m up to 150 km&sup2;, 20 m up to 500 km&sup2;, 40 m up to 900 km&sup2;.</p>
-    `;
-    el("modal-overlay").classList.remove("hidden");
-  });
-  el("open-terms").addEventListener("click", (e) => {
-    e.preventDefault();
-    el("modal-body").innerHTML = `
-      <h3>Terms and Conditions</h3>
-      <p>This tool is free and made for learning and research. You are responsible for how you use the results. Automated spectral estimates are provided "as is" without warranty.</p>
-    `;
-    el("modal-overlay").classList.remove("hidden");
-  });
-  el("modal-close").addEventListener("click", () => el("modal-overlay").classList.add("hidden"));
-  el("modal-overlay").addEventListener("click", (e) => {
-    if (e.target === el("modal-overlay")) el("modal-overlay").classList.add("hidden");
+  // Accessible native <dialog> modals
+  const bindDialog = (triggerId, dialogId) => {
+    const trigger = el(triggerId);
+    const dialog = el(dialogId);
+    if (!trigger || !dialog) return;
+    trigger.addEventListener("click", () => {
+      if (typeof dialog.showModal === "function") dialog.showModal();
+      else dialog.setAttribute("open", "");
+    });
+    dialog.addEventListener("click", (ev) => {
+      if (ev.target === dialog) dialog.close();
+    });
+  };
+  bindDialog("open-privacy", "privacy-dialog");
+  bindDialog("open-terms", "terms-dialog");
+  document.querySelectorAll("[data-close-dialog]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const dialog = el(btn.dataset.closeDialog);
+      if (dialog && typeof dialog.close === "function") dialog.close();
+    });
   });
 
   if (isTouchMobileViewport()) {
@@ -1179,6 +1227,7 @@ function init() {
   }
   initMap();
   syncInputsFromBbox();
+  updateAdvancedSummary();
   setTimeout(() => { if (map) map.invalidateSize(); }, 250);
   let mapResizeTimer = null;
   window.addEventListener("resize", () => {
