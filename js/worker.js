@@ -2,7 +2,7 @@
 "use strict";
 
 importScripts("https://cdn.jsdelivr.net/npm/geotiff@3.0.5/dist-browser/geotiff.js");
-importScripts("./geo.js?v=17");
+importScripts("./geo.js?v=18");
 
 const STAC_SEARCH_URL = "https://earth-search.aws.element84.com/v1/search";
 const BAD_SCL = new Uint8Array(256);
@@ -782,7 +782,7 @@ async function buildComposite(
   const grid = GeoUtils.snapBoundsToGrid(utmBounds, res);
   const nPx = grid.width * grid.height;
 
-  // Load scenes with bounded concurrency (reduced on constrained/mobile devices to limit peak RAM)
+  // Load scenes with bounded concurrency (reduced in Light Mode to limit peak RAM)
   const tasks = [];
   for (const [day, items] of byDay.entries()) {
     for (const item of items) tasks.push({ day, item });
@@ -1511,21 +1511,21 @@ async function runAnalysis(req, signal) {
   throwIfAborted(signal);
   const { requestId } = req;
   const profile = req.device_profile || { mode: "standard" };
-  const isConstrained = profile.mode === "constrained";
-  const sceneConcurrency = isConstrained
+  const isLightMode = profile.mode === "light";
+  const sceneConcurrency = isLightMode
     ? Math.max(1, Math.min(2, Number(profile.sceneConcurrency) || 1))
     : DEFAULT_SCENE_CONCURRENCY;
-  const hansenCacheSize = isConstrained
+  const hansenCacheSize = isLightMode
     ? Math.max(16, Math.min(64, Number(profile.hansenCacheSize) || 32))
     : DEFAULT_HANSEN_CACHE_SIZE;
-  compositeCacheLimit = isConstrained ? 2 : DEFAULT_COMPOSITE_CACHE_LIMIT;
+  compositeCacheLimit = isLightMode ? 2 : DEFAULT_COMPOSITE_CACHE_LIMIT;
   while (compositeCache.size > compositeCacheLimit) {
     compositeCache.delete(compositeCache.keys().next().value);
   }
 
   const bbox = req.bbox.map(Number);
   const validationErrors = GeoUtils.validateRunParams(
-    bbox, req.y1, req.y2, req.m1, req.m2, req.res, req.timeline, undefined, { deviceProfile: profile }
+    bbox, req.y1, req.y2, req.m1, req.m2, req.res, req.timeline
   );
   if (validationErrors.length > 0) {
     throw new Error(validationErrors.join(" "));
@@ -1740,7 +1740,7 @@ async function runAnalysis(req, signal) {
     month_start: req.m1,
     month_end: req.m2,
     resolution_m: req.res,
-    device_mode: isConstrained ? "constrained" : "standard",
+    device_mode: isLightMode ? "light" : "standard",
     requested_max_cloud_pct: req.max_cloud,
     cloud_masking: "Sentinel-2 SCL (classes 0, 1, 3, 6, 8, 9, 10, 11 masked)",
     cloud_relaxation_status: relaxedYears.length > 0

@@ -32,111 +32,34 @@ let lastResult = null;
 let tlChart = null;
 let analysisWorker = null;
 let activeRequestId = 0;
-let deviceProfile = null;
-let limitsUnlocked = false;
-let forcedConstrained = false;
 let cancelFallbackTimer = null;
 let activeRunMode = "standard";
 
-const CONSTRAINED_LIMITS = {
-  mode: "constrained",
-  maxAreaKm2: GeoUtils.CONSTRAINED_MAX_AREA_KM2,
-  maxTimelineSpanYears: 3,
-  sceneConcurrency: 1,
-  hansenCacheSize: 32,
-};
-
-const STANDARD_LIMITS = {
+const STANDARD_PROFILE = {
   mode: "standard",
-  maxAreaKm2: null,
-  maxTimelineSpanYears: null,
   sceneConcurrency: 3,
   hansenCacheSize: 256,
 };
 
-function detectDeviceProfile() {
-  const nav = typeof navigator !== "undefined" ? navigator : {};
-  const deviceMemory = typeof nav.deviceMemory === "number" ? nav.deviceMemory : undefined;
-  const cores = typeof nav.hardwareConcurrency === "number" ? nav.hardwareConcurrency : undefined;
-  const saveData = Boolean(nav.connection && nav.connection.saveData === true);
-  const coarsePointer = Boolean(
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(pointer: coarse)").matches
-  );
-  const screenW = typeof window !== "undefined"
-    ? Math.min(window.innerWidth || 9999, window.screen?.width || 9999)
-    : 9999;
-  const isMobile = Boolean(
-    nav.userAgentData?.mobile === true || (coarsePointer && screenW <= 900)
-  );
+const LIGHT_MODE_PROFILE = {
+  mode: "light",
+  sceneConcurrency: 1,
+  hansenCacheSize: 32,
+};
 
-  // Standard (unrestricted): non-mobile, no Save-Data, and either >= 8 GB RAM or
-  // browsers without deviceMemory (Safari/Firefox desktop) with > 4 logical cores.
-  const isUnrestrictedDesktop =
-    !isMobile &&
-    !saveData &&
-    (deviceMemory >= 8 || (deviceMemory === undefined && cores !== undefined && cores > 4));
-
-  const isConstrained =
-    isMobile ||
-    saveData ||
-    (deviceMemory !== undefined && deviceMemory <= 4) ||
-    (cores !== undefined && cores <= 4) ||
-    !isUnrestrictedDesktop;
-
-  const reasons = [];
-  if (isMobile) reasons.push("mobile device");
-  if (saveData) reasons.push("data saver");
-  if (deviceMemory !== undefined && deviceMemory <= 4) reasons.push(`${deviceMemory} GB memory`);
-  if (cores !== undefined && cores <= 4) reasons.push(`${cores} CPU cores`);
-
-  return isConstrained
-    ? { ...CONSTRAINED_LIMITS, reasons, deviceMemory, cores, isMobile, saveData }
-    : { ...STANDARD_LIMITS, reasons: [], deviceMemory, cores, isMobile, saveData };
-}
-
-function getEffectiveProfile() {
-  if (forcedConstrained) {
-    return { ...CONSTRAINED_LIMITS, reasons: ["memory recovery"] };
-  }
-  if (!deviceProfile || limitsUnlocked) return { ...STANDARD_LIMITS };
-  return deviceProfile;
-}
-
-function applyDeviceProfileUI() {
-  const effective = getEffectiveProfile();
-  const isConstrained = effective.mode === "constrained";
-  const resSelect = el("res");
-  const opt10 = resSelect.querySelector('option[value="10"]');
-  const opt20 = resSelect.querySelector('option[value="20"]');
-
-  if (opt10) opt10.disabled = isConstrained;
-  if (opt20) opt20.disabled = isConstrained;
-
-  if (isConstrained) {
-    resSelect.value = "40";
-    el("res-caption").textContent = "Light mode active: 40 m/px only (up to 200 km²).";
-    el("device-mode-text").textContent =
-      "Device memory mode active: resolution set to 40 m, area capped at 200 km², and annual timelines capped at 3 years to prevent browser crashes on lower-memory devices.";
-    el("device-mode-banner").classList.remove("hidden");
-  } else {
-    el("res-caption").textContent = "Default: 20 m/px (recommended). Max detail: 10 m/px.";
-    el("device-mode-banner").classList.add("hidden");
-  }
-  updateTelemetryStrip();
+function isTouchMobileViewport() {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  const noHover = window.matchMedia("(hover: none)").matches;
+  const coarsePointer = window.matchMedia("(pointer: coarse)").matches;
+  const vw = window.innerWidth || document.documentElement?.clientWidth || 9999;
+  return noHover && coarsePointer && vw <= 900;
 }
 
 const el = (id) => document.getElementById(id);
 
 function updateTelemetryStrip() {
   const res = parseInt(el("res").value, 10);
-  const effective = getEffectiveProfile();
-  const defaultMaxKm2 = appConfig.max_area_by_res[res] || 500;
-  const maxKm2 =
-    effective.mode === "constrained" && typeof effective.maxAreaKm2 === "number"
-      ? Math.min(defaultMaxKm2, effective.maxAreaKm2)
-      : defaultMaxKm2;
+  const maxKm2 = appConfig.max_area_by_res[res] || 500;
   const area = GeoUtils.calcAreaKm2(currentBbox);
   const crs = GeoUtils.utmCrs(currentBbox);
   const [w, s, e, n] = currentBbox;
@@ -347,18 +270,17 @@ function showStatus(msg, isError = false, options = null) {
   box.classList.remove("hidden", "error");
   if (isError) box.classList.add("error");
 
-  if (options && options.offerConstrainedRetry) {
+  if (options && options.offerLightRetry) {
     const actions = document.createElement("div");
     actions.className = "status-actions";
     const retryBtn = document.createElement("button");
     retryBtn.type = "button";
     retryBtn.className = "btn-secondary btn-sm";
-    retryBtn.textContent = "Retry in Constrained (40 m) mode";
+    retryBtn.textContent = "Retry in Light Mode (40 m)";
     retryBtn.addEventListener("click", () => {
-      forcedConstrained = true;
-      limitsUnlocked = false;
-      applyDeviceProfileUI();
-      runAnalysis();
+      el("res").value = "40";
+      updateTelemetryStrip();
+      runAnalysis(LIGHT_MODE_PROFILE);
     });
     actions.appendChild(retryBtn);
     box.appendChild(actions);
@@ -578,7 +500,7 @@ function cancelAnalysis() {
 
 function ensureWorker() {
   if (analysisWorker) return analysisWorker;
-  analysisWorker = new Worker("./js/worker.js?v=17");
+  analysisWorker = new Worker("./js/worker.js?v=18");
 
   analysisWorker.onmessage = (ev) => {
     const msg = ev.data;
@@ -608,9 +530,9 @@ function ensureWorker() {
       const errMsg = msg.error || "Analysis failed.";
       const offerRetry = activeRunMode === "standard" && isMemoryErrorMessage(errMsg);
       const displayMsg = offerRetry
-        ? `${errMsg} You can retry using Constrained (40 m) mode to reduce browser memory usage.`
+        ? `${errMsg} You can retry in Light Mode (40 m) to reduce browser memory usage.`
         : errMsg;
-      showStatus(displayMsg, true, { offerConstrainedRetry: offerRetry });
+      showStatus(displayMsg, true, { offerLightRetry: offerRetry });
       setRunningState(false);
     }
   };
@@ -622,10 +544,10 @@ function ensureWorker() {
     const baseMsg = `Browser satellite worker terminated unexpectedly (${err?.message || "possible out-of-memory error"}).`;
     showStatus(
       offerRetry
-        ? `${baseMsg} Retry in Constrained (40 m) mode to lower peak memory usage.`
+        ? `${baseMsg} Retry in Light Mode (40 m) to lower peak memory usage.`
         : `${baseMsg} Please retry with a smaller area.`,
       true,
-      { offerConstrainedRetry: offerRetry }
+      { offerLightRetry: offerRetry }
     );
     activeRequestId += 1;
     setRunningState(false);
@@ -638,8 +560,11 @@ function ensureWorker() {
   return analysisWorker;
 }
 
-function runAnalysis() {
-  const effectiveProfile = getEffectiveProfile();
+function runAnalysis(profileOverride = null) {
+  const effectiveProfile =
+    profileOverride && (profileOverride.mode === "standard" || profileOverride.mode === "light")
+      ? profileOverride
+      : STANDARD_PROFILE;
   activeRunMode = effectiveProfile.mode;
   const payload = {
     type: "analyze",
@@ -667,9 +592,7 @@ function runAnalysis() {
     payload.m1,
     payload.m2,
     payload.res,
-    payload.timeline,
-    undefined,
-    { deviceProfile: effectiveProfile }
+    payload.timeline
   );
   if (errors.length > 0) {
     showStatus(errors.join(" "), true);
@@ -685,7 +608,7 @@ function runAnalysis() {
   } catch (err) {
     clearCancelTimer();
     const errMsg = `Could not start browser worker (${err?.message || "unsupported"}).`;
-    showStatus(errMsg, true, { offerConstrainedRetry: activeRunMode === "standard" && isMemoryErrorMessage(errMsg) });
+    showStatus(errMsg, true, { offerLightRetry: activeRunMode === "standard" && isMemoryErrorMessage(errMsg) });
     setRunningState(false);
   }
 }
@@ -788,7 +711,7 @@ function init() {
     el("biomass-val").textContent = e.target.value;
   });
 
-  el("run-btn").addEventListener("click", runAnalysis);
+  el("run-btn").addEventListener("click", () => runAnalysis());
   el("cancel-btn").addEventListener("click", cancelAnalysis);
 
   // Tabs
@@ -864,18 +787,9 @@ function init() {
     if (e.target === el("modal-overlay")) el("modal-overlay").classList.add("hidden");
   });
 
-  el("unlock-limits-link").addEventListener("click", (e) => {
-    e.preventDefault();
-    forcedConstrained = false;
-    limitsUnlocked = true;
-    applyDeviceProfileUI();
-    el("res").value = "20";
-    updateTelemetryStrip();
-    showStatus("Full limits unlocked for this session. High-resolution scans may use significantly more memory on lower-RAM or mobile devices.");
-  });
-
-  deviceProfile = detectDeviceProfile();
-  applyDeviceProfileUI();
+  if (isTouchMobileViewport()) {
+    el("res").value = "40";
+  }
   syncInputsFromBbox();
 }
 

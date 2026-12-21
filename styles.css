@@ -487,32 +487,6 @@ input[type="checkbox"], input[type="range"] {
   font-size: 0.8rem;
 }
 
-.device-mode-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  background: #f4f7f4;
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--canopy);
-  padding: 9px 12px;
-  margin-bottom: 14px;
-  font-size: 0.8rem;
-  color: var(--ink);
-}
-
-.device-mode-unlock {
-  color: var(--canopy);
-  font-weight: 600;
-  text-decoration: underline;
-  white-space: nowrap;
-}
-
-.device-mode-unlock:hover {
-  color: var(--ink);
-}
-
 .caveat-mark {
   display: grid;
   place-items: center;

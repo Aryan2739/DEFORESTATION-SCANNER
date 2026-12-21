@@ -20,12 +20,12 @@ https://github.com/user-attachments/assets/955a35ae-c6b4-4461-975d-a117baf05df5
 - **Static frontend (Cloudflare Pages):** `index.html`, `styles.css`, and `app.js` run directly from the repository root with Leaflet map drawing, before/after swipe comparisons, an Analysis Information metadata panel, Chart.js annual timelines, and client-side Blob exports (PNG, CSV, GeoJSON with top-level `metadata`, and Markdown).
 - **Local Web Worker processing (`js/worker.js`):** All satellite I/O and raster math run off the main thread using `geotiff@3.0.5` HTTP Range Requests. Only the intersecting bounding-box windows are fetched.
   - **Cancellation and memory cleanup:** An `AbortController` propagates cancel clicks to in-flight STAC, Sentinel-2 COG, and Hansen requests without reloading the page. Temporary typed arrays are released and GeoTIFF handles are closed after compositing, with proactive LRU cache eviction before new raster allocations.
-  - **Worker crash and OOM recovery:** If the Web Worker encounters a memory error or terminates unexpectedly in Standard mode, the UI offers a one-click option to retry in Constrained (`40 m`) mode.
+  - **Worker crash and OOM recovery:** If the Web Worker encounters a memory error or terminates unexpectedly in Standard mode, the UI offers a one-click option to **Retry in Light Mode (40 m)** (`sceneConcurrency = 1`, `hansenCacheSize = 32`, `compositeCacheLimit = 2`, `40 m/px`).
 - **Sentinel-2 Earth Search STAC (`sentinel-2-l2a`):**
   - Unmodified `assets.visual` (`TCI.tif`) imagery is used for natural true-color display with no artificial stretch, gamma curve, or SCL holes.
   - Spectral bands (`green`, `red`, `nir`, `swir22`) and `scl` (masking `BAD_SCL` classes `[0, 1, 3, 6, 8, 9, 10, 11]`) drive median compositing, `NDVI`, `NBR`, `NDWI`, canopy loss thresholds, and morphological filtering (3x3 opening and 2x2 closing).
   - Runs a parallel STAC pre-flight across all requested years before downloading any GeoTIFF pixels, automatically relaxing tile cloud filters up to 50% when needed, failing fast if start or end years are unavailable, and skipping missing intermediate timeline years with a warning.
-  - Loads scenes with a bounded parallel concurrency pool (`3` scenes in parallel on standard devices, `1` on constrained devices) plus an LRU composite cache (`4` composites standard, `2` constrained).
+  - Loads scenes with a bounded parallel concurrency pool (`3` scenes in parallel in Standard mode, `1` in Light Mode) plus an LRU composite cache (`4` composites Standard, `2` Light Mode).
   - Returns full acquisition metadata for every run: baseline and target years, month range, resolution, scenes discovered vs. selected, acquisition dates, average cloud cover %, MGRS tile IDs, cloud-masking and relaxation status, and exact Hansen dataset version used.
 - **Hansen GFC byte-range proxy (`functions/api/hansen.js`):** A lightweight, hardened Cloudflare Pages Function at `/api/hansen?file=<filename>` that:
   - Whitelists only official `Hansen_GFC-20xx-v1.x_(lossyear|treecover2000)_*.tif` filenames.
@@ -33,7 +33,7 @@ https://github.com/user-attachments/assets/955a35ae-c6b4-4461-975d-a117baf05df5
   - Validates `Range` headers strictly against `^bytes=\d+-\d*$` (returning `400` on invalid syntax or reversed ranges).
   - Enforces a 15-second upstream fetch timeout (`AbortSignal.timeout(15000)`).
   - Streams upstream byte-range responses from Google Cloud Public Datasets (`GFC-2025-v1.13`, fallback `GFC-2024-v1.12` and `GFC-2023-v1.11`) without server-side buffering, applying `Cache-Control: public, max-age=86400` only to `200`/`206` responses and `no-store` to errors.
-  - Pairs with `BlockedSource` coalescing (`128 KB` blocks; cache size `256` standard, `32` constrained) to compute Strict and Buffered Precision, Recall, F1, and IoU scores. Buffered Recall compares strict Hansen `[y1+1, y2]` loss against a 3x3-dilated prediction so scans are not penalized for future-year clearings.
+  - Pairs with `BlockedSource` coalescing (`128 KB` blocks; cache size `256` Standard, `32` Light Mode) to compute Strict and Buffered Precision, Recall, F1, and IoU scores. Buffered Recall compares strict Hansen `[y1+1, y2]` loss against a 3x3-dilated prediction so scans are not penalized for future-year clearings.
 - **Geocoding:** Browser-side place search queries Photon (Komoot) with Open-Meteo Geocoding fallback.
 
 ## External Services and Data Sent
@@ -44,12 +44,13 @@ No personal data or analysis outputs are stored on a project backend. Depending 
 - **Cloudflare Pages Function (`/api/hansen`) and Google Cloud Public Datasets:** when Hansen validation is checked, the 10x10-degree Hansen tile filename(s) derived from your bounding box and HTTP byte-range headers.
 - **Photon (Komoot) / Open-Meteo Geocoding:** place-name query text only when you use the location search box.
 
-## Adaptive Device Limits
+## Memory Safeguards & Reactive Light Mode
 
-On page load, `detectDeviceProfile()` synchronously reads `navigator.deviceMemory`, `navigator.hardwareConcurrency`, mobile/touch signals (`navigator.userAgentData?.mobile` or coarse pointer with narrow viewport), and `navigator.connection?.saveData`. This check takes under 1 ms with no network calls or benchmarks.
+There are no upfront hardware lockouts or warning banners based on browser RAM/CPU heuristics. Every visitor gets standard validation limits by default: `150 km2` at `10 m`, `500 km2` at `20 m`, and `900 km2` at `40 m` (annual timelines at `10 m` are limited to `75 km2`).
 
-- **Standard mode (unrestricted):** Desktop devices with `deviceMemory >= 8` GB (or desktop browsers such as Safari and Firefox where `deviceMemory` is unavailable and `hardwareConcurrency > 4`). Runs with no extra caps and hides the notice banner. Area limits are 150 km2 at 10 m, 500 km2 at 20 m, and 900 km2 at 40 m (annual timeline at 10 m is limited to 75 km2).
-- **Constrained mode (light mode):** Mobile devices, Save-Data sessions, `deviceMemory <= 4` GB, or `hardwareConcurrency <= 4`. Locks resolution to `40 m/px`, caps scan area at `200 km2` (allowing all built-in presets, including Chandrapur at `166.7 km2`), caps annual timeline spans at `3` years, sets scene concurrency to `1`, shrinks the Hansen `BlockedSource` cache to `32` blocks, and limits composite cache entries to `2`. Displays an understated notice banner with an optional `Unlock full limits` link for advanced users.
+- **Silent mobile default:** On touch-only mobile viewports (`(hover: none)` and `(pointer: coarse)` with width `<= 900 px`), the resolution dropdown quietly starts at `40 m/px` on initial load with all options unlocked and no banner.
+- **Active memory management:** `js/worker.js` closes GeoTIFF handles in `finally` blocks, evicts older cached composites before new allocations, releases temporary typed arrays after compositing, and supports full mid-flight cancellation via the **Cancel** button (`AbortController`).
+- **Reactive Light Mode fallback:** Only if a scan genuinely fails with a memory error or unexpected worker crash in Standard mode, the error panel offers a one-click **Retry in Light Mode (40 m)** button (`sceneConcurrency = 1`, `hansenCacheSize = 32`, `compositeCacheLimit = 2`, `40 m/px`).
 
 ## Built-in Presets
 
@@ -62,9 +63,9 @@ On page load, `detectDeviceProfile()` synchronously reads `navigator.deviceMemor
 
 ## Project Structure
 
-- `index.html`, `styles.css`, `app.js`: Main UI, Leaflet map, cancellation and worker recovery, Analysis Information panel, Adaptive Device Limits, and download handlers.
+- `index.html`, `styles.css`, `app.js`: Main UI, Leaflet map, cancellation, reactive Light Mode recovery, silent mobile default, Analysis Information panel, and download handlers.
 - `js/worker.js`: Web Worker for abortable STAC pre-flight, parallel COG loading, handle/memory cleanup, composite building, canopy loss detection, acquisition metadata, and Hansen GFC validation.
-- `js/geo.js`: Pure-JS WGS84/UTM projection math, area calculation, coordinate parsing, and parameter validation (`CONSTRAINED_MAX_AREA_KM2 = 200`).
+- `js/geo.js`: Pure-JS WGS84/UTM projection math, area calculation, coordinate parsing, and standard parameter validation (`150 / 500 / 900 km2`).
 - `js/exports.js`: Client-side GeoJSON polygonization (with top-level `metadata`), CSV telemetry, and Markdown report generators including Analysis Information.
 - `functions/api/hansen.js`: Hardened Cloudflare Pages Function streaming byte-range proxy for `/api/hansen`.
 - `.nojekyll`: Disables Jekyll processing for static hosting.

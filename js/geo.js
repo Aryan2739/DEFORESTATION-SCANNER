@@ -15,7 +15,6 @@
     40: 900.0,
   };
   const MAX_TIMELINE_AREA_10M = 75.0;
-  const CONSTRAINED_MAX_AREA_KM2 = 200.0;
   const MONTH_ABBR = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun",
     "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -238,40 +237,22 @@
     return new Date(Date.UTC(year, month, 0)).getUTCDate();
   }
 
-  function validateRunParams(bbox, y1, y2, m1, m2, res, timeline, today, options) {
+  function validateRunParams(bbox, y1, y2, m1, m2, res, timeline, today) {
     const now = today || new Date();
     const curYear = now.getFullYear();
     const curMonth = now.getMonth() + 1;
     const curDay = now.getDate();
-    const profile = options && options.deviceProfile;
-    const isConstrained = Boolean(profile && profile.mode === "constrained");
 
     const errors = [];
     const km2 = calcAreaKm2(bbox);
-    const defaultMaxKm2 = MAX_AREA_BY_RES[res] || 500.0;
-    const maxKm2 = isConstrained
-      ? Math.min(
-          defaultMaxKm2,
-          typeof profile.maxAreaKm2 === "number" ? profile.maxAreaKm2 : CONSTRAINED_MAX_AREA_KM2
-        )
-      : defaultMaxKm2;
-
-    if (isConstrained && res < 40) {
-      errors.push(
-        `Device memory mode limits resolution to 40 m to keep browser memory safe (selected: ${res} m). ` +
-        `Switch to 40 m or unlock full limits.`
-      );
-    }
+    const maxKm2 = MAX_AREA_BY_RES[res] || 500.0;
 
     if (km2 <= 0.1) {
       errors.push("Selected bounding box is invalid or smaller than 0.1 km².");
     } else if (km2 > maxKm2) {
-      const modeHint = isConstrained
-        ? "Draw a smaller box or unlock full limits."
-        : "Switch to 20 m / 40 m resolution or draw a smaller box.";
       errors.push(
         `Selected area is ${km2.toFixed(1)} km², which exceeds the ${maxKm2.toFixed(0)} km² ` +
-        `limit for ${res} m resolution. ${modeHint}`
+        `limit for ${res} m resolution. Switch to 20 m / 40 m resolution or draw a smaller box.`
       );
     }
 
@@ -279,20 +260,6 @@
       errors.push(
         `Annual Timeline at 10 m resolution is limited to ${MAX_TIMELINE_AREA_10M.toFixed(0)} km² ` +
         `(current: ${km2.toFixed(1)} km²) to keep browser memory safe. Use 20 m resolution.`
-      );
-    }
-
-    if (
-      isConstrained &&
-      timeline &&
-      typeof profile.maxTimelineSpanYears === "number" &&
-      Number.isInteger(y1) &&
-      Number.isInteger(y2) &&
-      y2 - y1 > profile.maxTimelineSpanYears
-    ) {
-      errors.push(
-        `Device memory mode limits Annual Timeline spans to ${profile.maxTimelineSpanYears} years ` +
-        `(current: ${y2 - y1} years). Shorten the year range, uncheck Annual timeline, or unlock full limits.`
       );
     }
 
@@ -339,7 +306,6 @@
   const GeoUtils = {
     MAX_AREA_BY_RES,
     MAX_TIMELINE_AREA_10M,
-    CONSTRAINED_MAX_AREA_KM2,
     utmCrs,
     parseEpsgUtm,
     latLonToUtm,
