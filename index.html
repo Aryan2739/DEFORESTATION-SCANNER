@@ -24,7 +24,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=Inter:wght@300..700&amp;display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
-  <link rel="stylesheet" href="styles.css?v=7034" />
+  <link rel="stylesheet" href="styles.css?v=7035" />
 </head>
 <body>
   <a class="skip" href="#workspace">Skip to scanner</a>
@@ -562,7 +562,17 @@
   </main>
 
   <!-- 6. FOOTER -->
-  <footer class="site-footer">
+  <footer class="site-footer forest-end">
+    <img class="forest-view" loading="lazy" decoding="async" alt=""
+      src="https://images.unsplash.com/photo-1778598782229-2bf1539713b2?auto=format&amp;fit=crop&amp;w=2200&amp;q=85"
+      srcset="https://images.unsplash.com/photo-1778598782229-2bf1539713b2?auto=format&amp;fit=crop&amp;w=960&amp;q=82 960w,
+              https://images.unsplash.com/photo-1778598782229-2bf1539713b2?auto=format&amp;fit=crop&amp;w=2200&amp;q=85 2200w"
+      sizes="100vw">
+    <div class="section-shell forest-invite">
+      <div class="forest-index"><i aria-hidden="true"></i> Earth observation &nbsp; / &nbsp; Sentinel-2</div>
+      <h2>Look <em>closer.</em></h2>
+      <a class="forest-action" href="#workspace">Scan a forest <span aria-hidden="true">↗</span></a>
+    </div>
     <div class="section-shell footer-grid">
       <div>
         <div class="footer-brand" id="footer-copy">&copy; 2026 Deforestation Scanner</div>
@@ -579,8 +589,12 @@
         <a class="footer-link" href="https://github.com/Aryan2739/DEFORESTATION-SCANNER" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
         <button type="button" class="footer-link footer-link-btn" id="open-privacy">Privacy Notice</button>
         <button type="button" class="footer-link footer-link-btn" id="open-terms">Terms &amp; Conditions</button>
-        <a class="footer-link" id="contact-link" href="mailto:konoha.labs0@gmail.com">Inquiries: konoha.labs0@gmail.com</a>
+        <a class="footer-link" id="contact-link" href="mailto:konoha.labs0@gmail.com">konoha.labs0@gmail.com</a>
       </div>
+    </div>
+    <div class="section-shell forest-base">
+      <a href="https://unsplash.com/photos/misty-fog-rolling-through-a-dense-pine-forest-S044c_r3Hyg" target="_blank" rel="noopener noreferrer">Photography by Wolfgang Hasselmann</a>
+      <a href="#hero">Back to top <span aria-hidden="true">↑</span></a>
     </div>
   </footer>
 
@@ -646,7 +660,7 @@
   <script src="app.js?v=28"></script>
   <script src="js/studio.js?v=2"></script>
 
-  <script type="module" src="js/motion/photographs.js?v=7034"></script>
+  <script type="module" src="js/motion/photographs.js?v=7035"></script>
   <script type="module" src="js/motion/interactions.js?v=7034"></script>
 
   <!-- Cloudflare Web Analytics -->

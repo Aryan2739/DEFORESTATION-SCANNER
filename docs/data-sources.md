@@ -37,6 +37,8 @@ The region selector illustrates location only. Its textures are separate from th
 - **Hasdeo Arand (PEKB Coal Mine) Reference Comparison**
   - Published PlanetScope before/after frame pair (2016 vs. 2025) referenced from `https://sgveeravalli.com/blog/2025/hasdeoarand/`.
 
+- Footer photograph: [Misty fog rolling through a dense pine forest](https://unsplash.com/photos/misty-fog-rolling-through-a-dense-pine-forest-S044c_r3Hyg) by Wolfgang Hasselmann, [Unsplash License](https://unsplash.com/license).
+
 ## Basemaps
 
 - **Esri World Imagery** (`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}`): Attribution "Tiles (c) Esri".

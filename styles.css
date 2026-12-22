@@ -3050,3 +3050,96 @@ input[type=text], input[type=number], select { min-height: 40px; }
   .metric-card .roll {display:block;pointer-events:none;user-select:none}
   .metric-card .counting {opacity:0}
 }
+
+@media screen {
+  .site-footer.forest-end {
+    position:relative;
+    isolation:isolate;
+    overflow:clip;
+    padding:0;
+    color:#fff;
+    background:#070e0d;
+  }
+  .forest-view,.forest-end::before {
+    position:absolute;
+    inset:0;
+    width:100%;
+    height:100%;
+    pointer-events:none;
+  }
+  .forest-view {z-index:-2;object-fit:cover;object-position:50% 54%}
+  .forest-end::before {
+    content:"";
+    z-index:-1;
+    background:linear-gradient(180deg,#050505 0%,#05050540 23%,transparent 42%,#020908c9 69%,#030706f7 100%),
+      linear-gradient(90deg,#03100fcc,transparent 78%);
+  }
+  .forest-invite {padding-block:clamp(105px,11vw,210px) clamp(120px,13vw,260px)}
+  .forest-index,.forest-base {
+    display:flex;
+    align-items:center;
+    gap:14px;
+    font: .71rem/1.45 var(--font-mono);
+    text-transform:uppercase;
+    letter-spacing:.09em;
+  }
+  .forest-index i {width:9px;height:9px;border-radius:50%;background:#dafffa;box-shadow:0 0 0 5px #b9fff528,0 0 15px #cffffd}
+  .forest-invite h2 {
+    margin:24px 0 38px;
+    font:400 clamp(64px,10.6vw,196px)/.99 var(--font-body);
+    letter-spacing:-.085em;
+    color:#fff;
+  }
+  .forest-invite em {font:italic 1.06em/.98 Georgia,serif;letter-spacing:-.075em;color:#e1fffa}
+  .forest-action,.forest-base a:last-child {
+    display:inline-flex;align-items:center;gap:24px;
+    color:white;font:500 .95rem var(--font-body);text-transform:none;letter-spacing:-.015em;
+  }
+  .forest-action {padding:8px 8px 8px 22px;background:#0c191888;backdrop-filter:blur(16px);border:1px solid #fff6;border-radius:60px}
+  .forest-action span,.forest-base span {
+    display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:white;color:#08120e;font-size:21px;
+  }
+  .forest-end .footer-grid {
+    position:relative;
+    background:none;
+    border:0;
+    border-radius:0;
+    box-shadow:none;
+    backdrop-filter:none;
+    padding:40px var(--gutter);
+  }
+  .forest-end .footer-grid::before,.forest-base::before {
+    content:"";position:absolute;top:0;left:var(--gutter);right:var(--gutter);height:1px;background:#ffffff45;
+  }
+  .forest-end .footer-brand {font:500 1.14rem var(--font-body);letter-spacing:-.035em}
+  .forest-end .footer-head {color:#bfe4df}
+  .forest-end .footer-link,.forest-end .footer-note {color:#edf3f2;line-height:1.65}
+  .forest-base {position:relative;justify-content:space-between;padding-block:20px 26px}
+  .forest-base a:first-child {color:#b2c5c2;letter-spacing:.03em;font-size:.65rem}
+  .forest-base a:last-child {gap:12px;white-space:nowrap;font-size:.85rem}
+  .forest-base span {background:transparent;color:#fff;border:1px solid #ffffff55}
+  .forest-action:hover,.forest-base a:last-child:hover {text-decoration:none}
+}
+@media screen and (max-width:760px) {
+  .forest-end::before {background:linear-gradient(#050505,#020d0c44 22%,#02080755 31%,#020807e8 46%,#020706 86%)}
+  .forest-view {height:62%;object-position:56% 50%}
+  .forest-invite h2 {font-size:16vw;margin:22px 0 28px}
+  .forest-invite {padding-block:92px 130px}
+  .forest-index {font-size:.6rem}
+  .forest-end .footer-grid {grid-template-columns:1fr;gap:24px;padding-block:28px}
+  .forest-base a:first-child {max-width:48%;line-height:1.6}
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+  .forest-action span,.forest-base span {transition:transform .45s cubic-bezier(.22,.75,.25,1)}
+  .forest-action:hover span {transform:rotate(45deg)}
+  .forest-base a:hover span {transform:translateY(-4px)}
+  @supports (animation-timeline:view()) {
+    .forest-end {view-timeline-name:--closing}
+    .forest-view {
+      animation:forest-drift linear both;
+      animation-timeline:--closing;
+      animation-range:entry 0% entry 100%;
+    }
+    @keyframes forest-drift {from {transform:translateY(-5%) scale(1.13)} to {transform:none}}
+  }
+}
