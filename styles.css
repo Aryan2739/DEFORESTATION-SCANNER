@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Anton&display=swap');
+
 :root {
   --bg: #080808;
   --surface: #111111;
@@ -2671,7 +2673,7 @@ input[type=text], input[type=number], select { min-height: 40px; }
   .places-head h3 {margin:0 0 10px}
   .journey .places-head p {margin:0;max-width:62ch;text-wrap:pretty}
   #choose-area {display:inline-flex;align-items:center;gap:10px;background:#f1fcfa;color:#06110f;border-radius:40px;padding:15px 23px;font-size:.95rem;font-weight:600;text-decoration:none}
-  #choose-area:hover {background:#bdeee8}
+  #choose-area:hover {background:#f1d59f}
   #examples-title {font-size:1rem;font-weight:500;letter-spacing:-.015em;color:#d1dada;margin:0 0 15px}
   #place-search {scroll-margin-top:clamp(150px,27svh,260px)}
   #place-search:focus {outline:2px solid var(--frost);outline-offset:3px}
@@ -2834,15 +2836,15 @@ input[type=text], input[type=number], select { min-height: 40px; }
 
 /* Sample 70/30. The glass backdrop ends at the field study. */
 @media screen {
-  :root { --frost: #a9edf5 }
+  :root { --frost: #efc787 }
   #site-nav { background:linear-gradient(120deg,#ffffff0c,transparent),rgba(8,13,15,.76); border-color:#e4ffff32 }
   #site-nav .nav-links a[aria-current], #site-nav .nav-links a:hover,
   .case-source a, #case-scan, #case-study .case-stat strong, #case-study .eyebrow,
   #case-study .case-handle, .journey .eyebrow, #verification .eyebrow, #about .eyebrow { color:var(--frost) }
-  #hero .hero-copy i::before {background:var(--frost);box-shadow:0 0 14px 3px #8cdff5aa}
+  #hero .hero-copy i::before {background:var(--frost);box-shadow:0 0 14px 3px #f9bc60aa}
 
   #hero .hero-actions #start-scan {background:#fff;color:#080d10;box-shadow:0 6px 24px #0003}
-  #hero .hero-actions #start-scan:hover {background:#dbf9fe;box-shadow:0 6px 32px #8fe1ef30}
+  #hero .hero-actions #start-scan:hover {background:#ffedcc;box-shadow:0 6px 32px #ffd78730}
   #hero .hero-sub {color:#f1f7fa;text-wrap:balance}
   .hero-section::before {
     background:linear-gradient(180deg,#010306b3,transparent 28%,transparent 76%,#06121966),
@@ -2870,8 +2872,8 @@ input[type=text], input[type=number], select { min-height: 40px; }
   #case-study .case-handle {background:#04141aba;border-color:#cffaff8c}
   #case-study .case-handle:hover {border-color:#fff;box-shadow:0 0 0 6px #bafaff22}
   #case-study .case-tag {background:#051217bb}
-  #case-study .case-divider {background:#d7fbff}
-  .journey .steps small {color:#b6ced1}
+  #case-study .case-divider {background:#fff2da}
+  .journey .steps small {color:#dfcca9}
   #about summary::after {color:var(--frost)}
 }
 @media screen and (max-width:940px) {
@@ -3097,14 +3099,14 @@ input[type=text], input[type=number], select { min-height: 40px; }
     text-transform:uppercase;
     letter-spacing:.09em;
   }
-  .forest-index i {width:9px;height:9px;border-radius:50%;background:#dafffa;box-shadow:0 0 0 5px #b9fff528,0 0 15px #cffffd}
+  .forest-index i {width:9px;height:9px;border-radius:50%;background:#ffedc8;box-shadow:0 0 0 5px #ffd68b28,0 0 15px #ffe0ae}
   .forest-invite h2 {
     margin:24px 0 38px;
     font:400 clamp(64px,10.6vw,196px)/.99 var(--font-body);
     letter-spacing:-.085em;
     color:#fff;
   }
-  .forest-invite em {font:italic 1.06em/.98 Georgia,serif;letter-spacing:-.075em;color:#e1fffa}
+  .forest-invite em {font:italic 1.06em/.98 Georgia,serif;letter-spacing:-.075em;color:#ffe6b8}
   .forest-action,.forest-base a:last-child {
     display:inline-flex;align-items:center;gap:24px;
     color:white;font:500 .95rem var(--font-body);text-transform:none;letter-spacing:-.015em;
@@ -3126,10 +3128,10 @@ input[type=text], input[type=number], select { min-height: 40px; }
     content:"";position:absolute;top:0;left:var(--gutter);right:var(--gutter);height:1px;background:#ffffff45;
   }
   .forest-end .footer-brand {font:500 1.14rem var(--font-body);letter-spacing:-.035em}
-  .forest-end .footer-head {color:#bfe4df}
+  .forest-end .footer-head {color:#eecf99}
   .forest-end .footer-link,.forest-end .footer-note {color:#edf3f2;line-height:1.65}
   .forest-base {position:relative;justify-content:space-between;padding-block:20px 26px}
-  .forest-base a:first-child {color:#b2c5c2;letter-spacing:.03em;font-size:.65rem}
+  .forest-base a:first-child {color:#c6bda9;letter-spacing:.03em;font-size:.65rem}
   .forest-base a:last-child {gap:12px;white-space:nowrap;font-size:.85rem}
   .forest-base span {background:transparent;color:#fff;border:1px solid #ffffff55}
   .forest-action:hover,.forest-base a:last-child:hover {text-decoration:none}
@@ -3263,4 +3265,43 @@ body .eyebrow,#hero .eyebrow,.journey .steps small,.forest-index,.footer-head,.p
 @media screen and (max-width:860px) {
   .footer-actions {flex-direction:column-reverse;align-items:flex-start;gap:32px}
   .coke-ticket {align-self:center}
+}
+
+@media screen {
+  #hero #hero-title {
+    font:400 min(8.1vw, 14svh, 9.5rem)/1.04 Anton,Impact,"Arial Narrow",sans-serif;
+    text-transform:uppercase;
+    letter-spacing:-.015em;
+    margin-left:-.025em;
+    color:#fffdf6;
+    text-shadow:0 4px 28px #0005;
+  }
+  #hero-title span:last-child {color:#ffdfa4}
+  @media(max-width:760px) {
+    #hero #hero-title {font-size:11.2vw}
+  }
+  .coke-ticket .soda g[transform]:not(g g) {transform-box:fill-box;transform-origin:center;scale:.78 1}
+  #support-note {
+    width:min(440px,calc(100vw - 28px));
+    padding:clamp(20px,5vw,32px);
+    background:radial-gradient(ellipse at top left,#44351f88,transparent 64%),rgb(16 16 14 / 94%);
+    backdrop-filter:blur(28px);
+    border:1px solid #ffedce42;
+    box-shadow:inset 0 1px #ffffff17,0 32px 100px #000b;
+    text-align:left;
+  }
+  #support-note .support-kicker {color:#efc787;margin:2px 25px 14px 0;letter-spacing:.13em}
+  #support-note h3 {font:400 clamp(2.1rem,9vw,3rem)/1.1 Anton,Impact,sans-serif;text-transform:uppercase;letter-spacing:0;margin:0 0 10px}
+  #support-note .support-intro {color:#e1dbcf;margin:0}
+  #support-note [popovertargetaction=hide] {top:14px;right:14px;background:#ffffff0d;border:1px solid #ffffff24;line-height:1}
+  #support-note .tip-amounts {margin:24px 0 20px;gap:9px}
+  #support-note .tip-amounts a {background:#ffffff0b;color:#fff9ed;border:1px solid #ffebcb4a;border-radius:13px;min-height:66px;gap:6px}
+  #support-note .tip-amounts span {color:#efc787}
+  #support-note .tip-amounts a:is(:hover,:focus-visible,:active) {background:#ffdfa4;color:#1c160e}
+  #support-note .tip-amounts a:is(:hover,:focus-visible,:active) span {color:inherit}
+  #support-note .support-footer {border-top:1px solid #ffffff20;padding-top:15px;font-size:.8rem;line-height:1.5;color:#c6c0b6;text-wrap:pretty}
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+  #support-note:popover-open {animation:tipOpen .32s cubic-bezier(.2,.8,.2,1)}
+  @keyframes tipOpen {from {opacity:0;transform:translateY(12px) scale(.97)}}
 }
