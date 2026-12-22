@@ -3043,6 +3043,7 @@ input[type=text], input[type=number], select { min-height: 40px; }
 @media screen {
   #about.journal {position:relative;z-index:1;padding-bottom:0}
   .site-footer.forest-end {
+    z-index:0;
     --sky-overlap:clamp(108px,12vw,200px);
     margin-top:calc(-1 * var(--sky-overlap));
     position:relative;
