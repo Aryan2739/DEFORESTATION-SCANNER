@@ -524,7 +524,7 @@ function runRepoHygieneTests() {
   for (const banned of ["device-mode-banner", "unlock-limits-link", "detectDeviceProfile", "CONSTRAINED_MAX_AREA_KM2"]) {
     assert.ok(!(html + css + appJs + workerJs).includes(banned), `Found removed identifier: ${banned}`);
   }
-  assert.ok(html.includes("styles.css?v=30"));
+  assert.ok(html.includes("styles.css?v=31"));
   assert.ok(html.includes("js/geo.js?v=26"));
   assert.ok(html.includes("js/confidence.js?v=26"));
   assert.ok(html.includes("js/exports.js?v=26"));
@@ -591,7 +591,10 @@ function runRepoHygieneTests() {
   assert.ok(html.indexOf('id="status-box"') < html.indexOf('id="advanced-settings"'));
   assert.ok(css.includes("prefers-reduced-motion: reduce"));
   assert.match(html, /id="map-tools" class="map-glass-bar hidden"/);
-  assert.ok(html.includes("docs/methodology.md") && html.includes("docs/data-sources.md") && html.includes("docs/privacy.md"));
+  assert.ok(html.includes("docs/methodology.html") && html.includes("docs/data-sources.html") && html.includes("docs/privacy.html"));
+  for (const page of ["docs/methodology.html", "docs/data-sources.html", "docs/privacy.html", "docs/docs.css"]) {
+    assert.ok(fs.existsSync(path.join(ROOT, page)), `Missing HTML doc: ${page}`);
+  }
   assert.ok(html.includes('<dialog id="privacy-dialog"') && html.includes('<dialog id="terms-dialog"'));
   assert.ok(html.includes("https://www.openstreetmap.org/?mlat="));
   assert.ok(html.includes("GIS &amp; Data Exports") && html.includes('id="dl-png-pair"'));

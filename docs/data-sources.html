@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Data Sources &amp; Attribution | Deforestation Scanner</title>
+  <meta name="description" content="Satellite archives, Hansen Global Forest Change reference data, basemaps, geocoding providers, photography credits, and open-source libraries used by Deforestation Scanner." />
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="docs.css?v=1" />
+</head>
+<body>
+  <header class="doc-nav">
+    <a class="doc-brand" href="../index.html">
+      <img src="../assets/mark.svg" width="28" height="28" alt="" />
+      <span>Deforestation Scanner</span>
+    </a>
+    <nav class="doc-nav-links" aria-label="Documentation">
+      <a href="methodology.html">Methodology</a>
+      <a href="data-sources.html" aria-current="page">Data Sources</a>
+      <a href="privacy.html">Privacy</a>
+    </nav>
+    <a class="doc-back" href="../index.html#workspace">Open scanner</a>
+  </header>
+
+  <main class="doc-shell">
+    <section class="doc-hero">
+      <span class="doc-pill">Attribution</span>
+      <h1>Data Sources &amp; Attribution</h1>
+      <p class="doc-lead">Deforestation Scanner combines open Earth observation archives, a lightweight reference-data proxy, and standard web mapping and geocoding services.</p>
+    </section>
+
+    <section class="doc-section">
+      <h2>Satellite Imagery</h2>
+      <div class="doc-table-wrap">
+        <table class="doc-table">
+          <tbody>
+            <tr>
+              <td><strong>Dataset</strong></td>
+              <td>Sentinel-2 Level-2A (Surface Reflectance)</td>
+            </tr>
+            <tr>
+              <td><strong>Provider</strong></td>
+              <td>European Space Agency (ESA) / Copernicus Programme</td>
+            </tr>
+            <tr>
+              <td><strong>Endpoint</strong></td>
+              <td>AWS Earth Search STAC API (<code>https://earth-search.aws.element84.com/v1/search</code>, collection <code>sentinel-2-l2a</code>) backed by Element 84 Cloud Optimized GeoTIFFs (<code>sentinel-cogs</code> on AWS Open Data)</td>
+            </tr>
+            <tr>
+              <td><strong>Coverage</strong></td>
+              <td>2017 to present (global land surface, 10 m and 20 m native bands)</td>
+            </tr>
+            <tr>
+              <td><strong>Assets read</strong></td>
+              <td><code>visual</code> (true-color display <code>TCI.tif</code>), <code>green</code> (B03), <code>red</code> (B04), <code>nir</code> (B08), <code>swir22</code> (B12), and <code>scl</code> (Scene Classification Layer)</td>
+            </tr>
+            <tr>
+              <td><strong>License</strong></td>
+              <td>Copernicus Sentinel Data open, free, and full access policy. Attribution: "Contains modified Copernicus Sentinel data."</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="doc-section">
+      <h2>Reference Validation Dataset</h2>
+      <div class="doc-table-wrap">
+        <table class="doc-table">
+          <tbody>
+            <tr>
+              <td><strong>Dataset</strong></td>
+              <td>Hansen Global Forest Change (GFC)</td>
+            </tr>
+            <tr>
+              <td><strong>Version</strong></td>
+              <td><code>GFC-2025-v1.13</code> (coverage 2000 to 2025), with automatic fallback to <code>GFC-2024-v1.12</code> and <code>GFC-2023-v1.11</code></td>
+            </tr>
+            <tr>
+              <td><strong>Authors</strong></td>
+              <td>Hansen, M. C., Potapov, P. V., Moore, R., et al. (University of Maryland GLAD / Google Earth Engine)</td>
+            </tr>
+            <tr>
+              <td><strong>Source</strong></td>
+              <td><code>https://storage.googleapis.com/earthenginepartners-hansen/</code> (streamed via <code>/api/hansen</code> Cloudflare Pages Function for CORS-safe byte-range requests)</td>
+            </tr>
+            <tr>
+              <td><strong>Layer used</strong></td>
+              <td><code>lossyear</code> (annual Landsat 30 m forest loss year encoded as <code>1..25</code> for <code>2001..2025</code>)</td>
+            </tr>
+            <tr>
+              <td><strong>License</strong></td>
+              <td>Creative Commons Attribution 4.0 International (CC BY 4.0). Portal: <a href="https://glad.earthengine.app/view/global-forest-change" target="_blank" rel="noopener noreferrer">glad.earthengine.app/view/global-forest-change</a></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="doc-section">
+      <h2>Photography &amp; Case Study Imagery</h2>
+      <ul>
+        <li><strong><a href="https://science.nasa.gov/earth/earth-observatory/fires-along-the-rio-xingu-brazil-71256/" target="_blank" rel="noopener noreferrer">Fires along the Rio Xingu, Brazil</a></strong> (ISS029-E-8032, September 17, 2011). Photograph from the ISS Expedition 29 crew, courtesy of the ISS Crew Earth Observations experiment and NASA Johnson Space Center. Archival visual context, not scanner output.</li>
+        <li><strong><a href="https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?mission=ISS041&amp;roll=E&amp;frame=67634" target="_blank" rel="noopener noreferrer">ISS041-E-67634</a></strong> courtesy of the Earth Science and Remote Sensing Unit, NASA Johnson Space Center.</li>
+        <li><strong><a href="https://unsplash.com/photos/a-river-running-through-a-lush-green-forest-ktDAOnHHMuw" target="_blank" rel="noopener noreferrer">River through the forest in West Kalimantan, Indonesia</a></strong> by <a href="https://unsplash.com/@yosafgusti" target="_blank" rel="noopener noreferrer">Yosafat Gusti</a>, via <a href="https://unsplash.com/license" target="_blank" rel="noopener noreferrer">Unsplash</a>.</li>
+        <li><strong>Hasdeo Arand (PEKB Coal Mine) reference comparison:</strong> Published PlanetScope before/after frame pair (2016 vs. 2025) referenced from <a href="https://sgveeravalli.com/blog/2025/hasdeoarand/" target="_blank" rel="noopener noreferrer">sgveeravalli.com/blog/2025/hasdeoarand</a>.</li>
+      </ul>
+      <div class="doc-callout">These photographs provide visual context only. All live canopy loss analysis runs strictly on Sentinel-2 L2A data described above.</div>
+    </section>
+
+    <section class="doc-section">
+      <h2>Basemaps, Geocoding &amp; Libraries</h2>
+      <ul>
+        <li><strong>Esri World Imagery:</strong> Attribution "Tiles (c) Esri".</li>
+        <li><strong>Esri World Boundaries and Places:</strong> Attribution "Labels (c) Esri".</li>
+        <li><strong>OpenStreetMap Streets:</strong> Attribution "(c) OpenStreetMap contributors".</li>
+        <li><strong>Geocoding:</strong> Primary Photon by Komoot (<code>https://photon.komoot.io/api/</code>) with Open-Meteo Geocoding fallback (<code>https://geocoding-api.open-meteo.com/v1/search</code>).</li>
+        <li><strong>Client-side libraries:</strong> <code>geotiff@3.0.5</code> (jsDelivr), <code>leaflet@1.9.4</code> &amp; <code>leaflet-draw@1.0.4</code> (unpkg), <code>chart.js@4.4.4</code> (jsDelivr), and <code>Inter</code> / <code>IBM Plex Mono</code> (Google Fonts).</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="doc-footer">
+    <span>Deforestation Scanner Documentation</span>
+    <div style="display:flex;gap:18px;flex-wrap:wrap;">
+      <a href="data-sources.md">Raw Markdown</a>
+      <a href="https://github.com/Aryan2739/DEFORESTATION-SCANNER" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="../index.html">Back to Scanner</a>
+    </div>
+  </footer>
+</body>
+</html>

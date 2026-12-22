@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Methodology | Deforestation Scanner</title>
+  <meta name="description" content="How Deforestation Scanner acquires Sentinel-2 L2A imagery, masks clouds, calculates NDVI/NBR/NDWI, assigns confidence tiers, and validates against Hansen GFC." />
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="docs.css?v=1" />
+</head>
+<body>
+  <header class="doc-nav">
+    <a class="doc-brand" href="../index.html">
+      <img src="../assets/mark.svg" width="28" height="28" alt="" />
+      <span>Deforestation Scanner</span>
+    </a>
+    <nav class="doc-nav-links" aria-label="Documentation">
+      <a href="methodology.html" aria-current="page">Methodology</a>
+      <a href="data-sources.html">Data Sources</a>
+      <a href="privacy.html">Privacy</a>
+    </nav>
+    <a class="doc-back" href="../index.html#workspace">Open scanner</a>
+  </header>
+
+  <main class="doc-shell">
+    <section class="doc-hero">
+      <span class="doc-pill">Documentation</span>
+      <h1>Methodology</h1>
+      <p class="doc-lead">Deforestation Scanner estimates multi-spectral <strong>canopy loss</strong> directly in a browser Web Worker by comparing two seasonal Sentinel-2 L2A median composites (baseline year vs. target year). All thresholds, indices, and validation steps are deterministic and rule-based.</p>
+    </section>
+
+    <section class="doc-section">
+      <h2>1. Imagery Acquisition and Pre-Flight</h2>
+      <ul>
+        <li><strong>Catalog:</strong> AWS Earth Search STAC API (<code>sentinel-2-l2a</code> collection).</li>
+        <li><strong>Parallel pre-flight:</strong> Before reading any GeoTIFF pixels, the worker queries scene availability across all requested years in parallel. If the baseline or target year has zero scenes, the run aborts immediately. Missing intermediate years in Annual Timeline mode are skipped with a warning.</li>
+        <li><strong>Cloud-filter relaxation:</strong> Queries filter by <code>eo:cloud_cover &lt;= maxCloud</code> sorted clearest-first. If zero scenes match and <code>maxCloud &lt; 50</code>, the query retries once with <code>eo:cloud_cover &lt;= 50</code> and records the relaxation in Analysis Information.</li>
+        <li><strong>Scene selection:</strong> Up to 2 clearest scenes per MGRS tile at <code>10 m</code> resolution, or up to 3 at <code>20 m</code> / <code>40 m</code>. Same-day adjacent tiles are mosaicked before computing the temporal median.</li>
+        <li><strong>BOA offset handling:</strong> Element 84 <code>sentinel-cogs</code> scenes are checked with <code>resolveItemOffsetZeroed()</code> so already-shifted baseline scenes never have the <code>-0.1</code> (<code>-1000 DN</code>) offset subtracted twice.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>2. Display Imagery vs. Spectral Cloud Masking</h2>
+      <ul>
+        <li><strong>True-color display:</strong> Read directly from unmodified <code>assets.visual</code> (<code>TCI.tif</code>, 3-band <code>uint8</code>) with no gamma correction, percentile stretch, or Scene Classification Layer (SCL) holes. Only <code>(0, 0, 0)</code> swath nodata pixels are ignored.</li>
+        <li><strong>Cloud masking for indices:</strong> Spectral bands (<code>green</code> B03, <code>red</code> B04, <code>nir</code> B08, <code>swir22</code> B12) are masked per pixel with <code>scl</code>, excluding <code>BAD_SCL</code> classes <code>[0, 1, 3, 6, 8, 9, 10, 11]</code> (no-data, saturated/defective, cloud shadow, water, medium/high cloud probability, cirrus, and snow/ice).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>3. Spectral Indices and No-Data Handling</h2>
+      <p>After taking the pixel-wise median across valid solar days, normalized difference ratios are computed using <code>safeNormalizedDiff(a, b)</code>:</p>
+      <div class="formula-grid">
+        <div class="formula-card">
+          <strong>NDVI (Greenness)</strong>
+          <code>(NIR - Red) / (NIR + Red)</code>
+        </div>
+        <div class="formula-card">
+          <strong>NBR (Moisture &amp; Burn)</strong>
+          <code>(NIR - SWIR22) / (NIR + SWIR22)</code>
+        </div>
+        <div class="formula-card">
+          <strong>NDWI (Water Mask)</strong>
+          <code>(Green - NIR) / (Green + NIR)</code>
+        </div>
+      </div>
+      <div class="doc-callout">
+        If either input band is non-finite or <code>|a + b| &lt; 1e-6</code>, the helper returns <code>0.0</code> instead of <code>NaN</code> or <code>Infinity</code>. Pixels without finite <code>NIR</code> and <code>Red</code> are marked <code>validMask = 0</code> and excluded from canopy loss detection.
+      </div>
+    </section>
+
+    <section class="doc-section">
+      <h2>4. Canopy Loss Detection</h2>
+      <p>For pixels valid in both composites and non-water (<code>NDWI_base &lt; 0.05</code> and <code>NDWI_target &lt; 0.08</code>):</p>
+      <ol>
+        <li><strong>Baseline canopy gate:</strong> <code>NDVI_base &gt; forestThresh</code> (default <code>0.50</code>) and <code>NBR_base &gt; 0.18</code>.</li>
+        <li><strong>Primary spectral loss criteria:</strong>
+          <ul>
+            <li><code>NDVI_base - NDVI_target &gt; minDrop</code> (default <code>0.22</code>)</li>
+            <li><code>NBR_base - NBR_target &gt; 0.65 * minDrop</code> (default <code>0.143</code>)</li>
+            <li><code>NDVI_target &lt; 0.40</code> and <code>NBR_target &lt; 0.18</code></li>
+          </ul>
+        </li>
+        <li><strong>Morphological filtering:</strong> <code>3x3</code> binary opening (removes isolated noise) followed by <code>2x2</code> binary closing (fills 1-pixel interior gaps), matching <code>scipy.ndimage</code> border semantics (<code>border_value = 0</code>).</li>
+        <li><strong>Patch labeling:</strong> 4-connected components are counted and patches <code>&gt;= 5.0 ha</code> are flagged as major clearings.</li>
+        <li><strong>Biomass CO2 estimate:</strong> <code>loss_ha * biomass_t_ha * 0.47 * 3.67</code> (defaults to <code>200 t/ha</code> aboveground biomass; illustrative carbon equivalent if clearing represents permanent biomass removal).</li>
+      </ol>
+      <p>If every pixel is masked or zero canopy meets baseline criteria, counts, percentages, and carbon estimates cleanly return <code>0</code> with no <code>NaN</code> values.</p>
+    </section>
+
+    <section class="doc-section">
+      <h2>5. Rule-Based Confidence Tiers and Temporal Persistence</h2>
+      <p>Every detected loss pixel is assigned to exactly one mutually exclusive evidence tier summing to <code>100%</code> of detected canopy loss. These are <strong>rule-based spectral and temporal tiers, not calibrated probabilities</strong>. Let <code>minDrop</code> be the configured <code>dNDVI</code> threshold (default <code>0.22</code>):</p>
+      <div class="doc-tier-grid">
+        <div class="doc-tier low">
+          <h3>Low</h3>
+          <p><code>dNDVI</code> drop without strong <code>dNBR</code> agreement (<code>dNBR &lt;= 0.90 * minDrop</code>), or in Annual Timeline mode shows vegetation recovery in a subsequent valid year (<code>loss === 0</code> or <code>dNDVI &lt; 0.5 * minDrop</code>).</p>
+        </div>
+        <div class="doc-tier mod">
+          <h3>Moderate</h3>
+          <p>Multi-index agreement (<code>dNDVI &gt; minDrop</code> and <code>dNBR &gt; 0.90 * minDrop</code>) without meeting High criteria or showing recovery.</p>
+        </div>
+        <div class="doc-tier high">
+          <h3>High</h3>
+          <p>Elevated multi-index spectral drop (<code>dNDVI &gt; 1.40 * minDrop</code> and <code>dNBR &gt; 1.15 * minDrop</code>), or multi-index loss persisting across consecutive calendar years without recovery when Annual Timeline mode is enabled.</p>
+        </div>
+      </div>
+      <p>If an intermediate timeline year is skipped due to clouds, the gap does not count as consecutive-year persistence. When Hansen validation is available, <strong>Reference-agreed hectares</strong> (overlap with strict Hansen loss) are reported separately and never added to tier totals.</p>
+    </section>
+
+    <section class="doc-section">
+      <h2>6. Hansen GFC Validation Math</h2>
+      <p>When enabled and within reference dataset coverage, intersecting <code>lossyear</code> windows are aligned to the Sentinel-2 UTM grid via nearest-neighbor reprojection:</p>
+      <div class="doc-table-wrap">
+        <table class="doc-table">
+          <thead>
+            <tr>
+              <th>Metric / Mode</th>
+              <th>Definition</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Strict window</strong></td>
+              <td>Hansen <code>lossyear</code> in <code>[y1 + 1, y2]</code>, exact pixel-to-pixel comparison.</td>
+            </tr>
+            <tr>
+              <td><strong>Buffered Precision</strong></td>
+              <td>Checks predicted loss against 3x3-dilated Hansen loss in <code>[y1 - 1, y2 + 1]</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Buffered Recall</strong></td>
+              <td>Checks strict Hansen loss in <code>[y1 + 1, y2]</code> against 3x3-dilated predicted loss, so future-year clearings (such as 2025 inside a 2024 scan) do not penalize recall or F1.</td>
+            </tr>
+            <tr>
+              <td><strong>Scores</strong></td>
+              <td>Precision <code>TP / (TP + FP)</code>, Recall <code>TP / (TP + FN)</code>, F1 <code>2 * P * R / (P + R)</code>, and IoU <code>TP / (TP + FP + FN)</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="doc-section">
+      <h2>7. Optical Satellite Limitations</h2>
+      <p>Spectral canopy loss detects declines in greenness and moisture, not permanent land-use conversion by itself. Wildfires, prescribed burns, dry-season deciduous leaf-fall, crop harvesting, plantation rotation, and residual cloud shadows can mimic clearing. Hansen GFC is an annual 30 m Landsat-derived product, so spatial boundary differences and acquisition-timing lags relative to 10/20/40 m Sentinel-2 composites are expected. Always verify significant findings with field evidence or higher-resolution imagery.</p>
+    </section>
+  </main>
+
+  <footer class="doc-footer">
+    <span>Deforestation Scanner Documentation</span>
+    <div style="display:flex;gap:18px;flex-wrap:wrap;">
+      <a href="methodology.md">Raw Markdown</a>
+      <a href="https://github.com/Aryan2739/DEFORESTATION-SCANNER" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="../index.html">Back to Scanner</a>
+    </div>
+  </footer>
+</body>
+</html>

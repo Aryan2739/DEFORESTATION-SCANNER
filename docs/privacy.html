@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy &amp; Local Storage | Deforestation Scanner</title>
+  <meta name="description" content="How Deforestation Scanner processes satellite imagery locally in your browser, which external endpoints receive requests, and how IndexedDB caching works." />
+  <link rel="icon" href="../assets/mark.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="docs.css?v=1" />
+</head>
+<body>
+  <header class="doc-nav">
+    <a class="doc-brand" href="../index.html">
+      <img src="../assets/mark.svg" width="28" height="28" alt="" />
+      <span>Deforestation Scanner</span>
+    </a>
+    <nav class="doc-nav-links" aria-label="Documentation">
+      <a href="methodology.html">Methodology</a>
+      <a href="data-sources.html">Data Sources</a>
+      <a href="privacy.html" aria-current="page">Privacy</a>
+    </nav>
+    <a class="doc-back" href="../index.html#workspace">Open scanner</a>
+  </header>
+
+  <main class="doc-shell">
+    <section class="doc-hero">
+      <span class="doc-pill">Privacy &amp; Storage</span>
+      <h1>Privacy &amp; Local Storage</h1>
+      <p class="doc-lead">Deforestation Scanner does not require accounts, login credentials, or a backend database. Satellite raster processing runs locally inside your browser using a Web Worker.</p>
+    </section>
+
+    <section class="doc-section">
+      <h2>What Runs Locally in Your Browser</h2>
+      <ul>
+        <li>Downloading only the intersecting GeoTIFF byte-range windows for the bounding box you select.</li>
+        <li>SCL cloud masking, median compositing, NDVI/NBR/NDWI calculation, canopy loss detection, morphological filtering, and connected-patch labeling.</li>
+        <li>Rule-based confidence classification (<code>Low</code>, <code>Moderate</code>, <code>High</code>) and temporal persistence/recovery checks.</li>
+        <li>Strict and buffered accuracy comparison against streamed Hansen GFC <code>lossyear</code> windows.</li>
+        <li>Rendering map overlays, swipe comparisons, printable PDF reports (<code>window.print()</code>), and generating PNG, CSV, GeoJSON, and Markdown downloads via local <code>Blob</code> objects.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>External Services That Receive Requests</h2>
+      <p>The application has no custom storage backend, so analysis inputs are sent directly only to the external endpoints needed to fetch data:</p>
+      <div class="doc-table-wrap">
+        <table class="doc-table">
+          <thead>
+            <tr>
+              <th>Service</th>
+              <th>What it receives</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>AWS Earth Search (Element 84)</strong></td>
+              <td>Selected bounding-box coordinates, year/month range, and cloud-cover filter for Sentinel-2 L2A STAC search and direct COG byte-range downloads.</td>
+            </tr>
+            <tr>
+              <td><strong>Cloudflare Pages Function (<code>/api/hansen</code>) &amp; GCS</strong></td>
+              <td>When Compare to Hansen is enabled, receives only whitelisted 10x10-degree Hansen tile filenames and HTTP <code>Range</code> headers. Valid <code>200</code>/<code>206</code> chunks may be edge-cached (<code>max-age=86400</code>); errors are never cached (<code>no-store</code>).</td>
+            </tr>
+            <tr>
+              <td><strong>Photon (Komoot) &amp; Open-Meteo</strong></td>
+              <td>Receive free-text place names only when you run a place search. Coordinate inputs (<code>lat, lon</code> or map URLs) are parsed locally without calling either geocoder.</td>
+            </tr>
+            <tr>
+              <td><strong>Basemaps &amp; CDNs</strong></td>
+              <td>Esri, OpenStreetMap, jsDelivr, unpkg, and Google Fonts receive standard browser tile and asset requests (IP address, <code>z/x/y</code>, asset URLs).</td>
+            </tr>
+            <tr>
+              <td><strong>Cloudflare Web Analytics</strong></td>
+              <td>Cookieless aggregate page-view counts.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="doc-section">
+      <h2>What Is Stored Locally (IndexedDB)</h2>
+      <p>To avoid re-downloading identical Sentinel-2 composites across page reloads, <code>js/idb-cache.js</code> stores finished annual composites in your browser's IndexedDB database:</p>
+      <ul>
+        <li><strong>Database / store:</strong> <code>deforestation-scanner-cache</code> / <code>composites</code></li>
+        <li><strong>Cache key:</strong> schema version (<code>v1</code>), rounded bounding box (5 decimal places), year, start/end months, max cloud %, and resolution.</li>
+        <li><strong>Contents:</strong> finished RGB (<code>uint8</code>) and spectral index (<code>NDVI</code>, <code>NBR</code>, <code>NDWI</code>, <code>validMask</code>) typed arrays plus scene acquisition metadata.</li>
+        <li><strong>Retention limit:</strong> strict LRU cap of <strong>6 composites</strong> per browser origin. Older entries and entries from older schema versions are deleted automatically.</li>
+        <li><strong>Failure behavior:</strong> every IndexedDB call is wrapped in safe <code>try/catch</code> fallbacks. Private browsing or quota errors silently fall back to the in-memory LRU cache.</li>
+        <li><strong>Clearing cached data:</strong> clear site data/storage for <code>deforestation-scanner.tech</code> in your browser settings at any time to delete all cached composites immediately.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>Data Not Collected</h2>
+      <div class="doc-callout">
+        Deforestation Scanner does not store personal information, field notes, downloaded reports, or scan histories on any project server. Field notes stay strictly in the current browser tab until you export them.
+      </div>
+    </section>
+  </main>
+
+  <footer class="doc-footer">
+    <span>Deforestation Scanner Documentation</span>
+    <div style="display:flex;gap:18px;flex-wrap:wrap;">
+      <a href="privacy.md">Raw Markdown</a>
+      <a href="https://github.com/Aryan2739/DEFORESTATION-SCANNER" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="../index.html">Back to Scanner</a>
+    </div>
+  </footer>
+</body>
+</html>
