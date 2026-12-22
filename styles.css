@@ -2687,7 +2687,7 @@ input[type=text], input[type=number], select { min-height: 40px; }
   .journal details:first-of-type {margin-top:30px}
   .journal summary {font-size:1.12rem;list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:20px}
   .journal summary::after {content:"+"}
-  .journal details[open] summary::after {content:"−"}
+  .journal details[open] summary::after {content:"-"}
   .journal details p {margin:16px 0 0}
   .journal p a {text-decoration:underline}
   #workspace {padding:0;isolation:isolate}
@@ -2727,7 +2727,7 @@ input[type=text], input[type=number], select { min-height: 40px; }
   #scan-panel input:checked {background:white}
   #scan-panel input:checked::before {transform:translateX(14px);background:black}
   #scan-panel #run-btn {font-size:.96rem;padding:12px 16px;height:48px}
-  #scan-panel #run-btn:not(:disabled)::after {content:"↗";margin-left:12px}
+  #scan-panel #run-btn:not(:disabled)::after {content:"?";margin-left:12px}
   #scan-panel :is(.action-row,.two-col,.expander,.field-caption) {margin:0}
   #scan-panel .expander {background:transparent;border:0;border-top:1px solid #fff3;border-radius:0}
   #scan-panel .expander summary {padding:12px 0 0;font-size:.85rem}
@@ -3221,7 +3221,7 @@ body .eyebrow,#hero .eyebrow,.journey .steps small,.forest-index,.footer-head,.p
     box-shadow:inset 0 0 0 1px #fff9,0 3px #cfbaa0,0 9px 22px #0005;
   }
   .coke-ticket:focus-visible {outline:3px solid var(--frost);outline-offset:6px}
-  .coke-ticket .soda {width:58px;height:74px;margin:-9px 0 -2px;overflow:visible;flex:none}
+  .coke-ticket .soda {width:44px;height:74px;margin:-9px 3px -2px;overflow:visible;flex:none}
   .ticket-copy small {display:block;color:#a2251d;text-transform:uppercase;font-size:.58rem;letter-spacing:.1em;font-weight:700;margin-bottom:4px}
   .ticket-stub {display:grid;place-items:center;align-self:stretch;border-left:1px dashed #aa433e85;margin:6px 0 6px 12px;width:45px;color:#bd261c;font-size:1.42rem}
   .coke-ticket:is(:hover,:focus-visible) {transform:translateY(-3px) rotate(0);text-decoration:none}
@@ -3253,6 +3253,37 @@ body .eyebrow,#hero .eyebrow,.journey .steps small,.forest-index,.footer-head,.p
   #support-note button:focus-visible,#support-note a:focus-visible {outline:2px solid #fff6e4;outline-offset:3px}
 
 }
+
+/* The location menu belongs to the scanner panel, including its expanded state. */
+.region-picker {position:relative;isolation:isolate;margin-top:8px}
+.region-picker #region-preset {position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.region-picker-button {
+  width:100%;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:11px 15px;text-align:left;color:#f6faf8;background:rgba(18,25,23,.78);
+  border:1px solid rgba(215,241,231,.35);border-radius:13px;
+  font:inherit;font-weight:580;cursor:pointer;box-shadow:inset 0 1px 0 #fff2;
+}
+.region-picker-button span {font-size:1.25em;color:#acd8d0;transition:transform .2s}
+.region-picker-button[aria-expanded=true] span {transform:rotate(180deg)}
+.region-picker-list {
+  position:absolute;z-index:110;left:0;right:0;top:calc(100% + 7px);padding:7px;
+  max-height:min(330px,55vh);overflow:auto;border-radius:16px;
+  border:1px solid rgba(215,241,231,.3);background:rgba(12,20,19,.97);
+  box-shadow:0 20px 50px #000a,inset 0 1px 0 #ffffff18;backdrop-filter:blur(22px);
+}
+.region-picker-list[hidden] {display:none}
+.region-picker-option {
+  display:block;width:100%;padding:12px 13px;text-align:left;border:0;border-radius:9px;
+  background:transparent;color:#e8f0ed;font:inherit;line-height:1.3;cursor:pointer;
+}
+.region-picker-option:first-child {color:#b5e9dc;font-weight:700;border-bottom:1px solid #ffffff25;border-radius:9px 9px 2px 2px;margin-bottom:5px}
+.region-picker-option:is(:hover,:focus-visible),.region-picker-option[aria-selected=true] {background:#d7f4e9;color:#10221e;outline:none}
+.region-picker-button:focus-visible {outline:2px solid #b5e9dc;outline-offset:3px}
+.tip-message-label {display:block;text-align:left;font-size:.8rem;font-weight:650;color:#f5f8f5;margin:18px 0 8px}
+.tip-message-label span {font-weight:400;color:#abbab6}
+#tip-message {box-sizing:border-box;width:100%;resize:vertical;min-height:68px;padding:12px 14px;background:#ffffff0d;border:1px solid #ffffff40;border-radius:12px;color:#fff;font:inherit;font-size:.9rem;line-height:1.45}
+#tip-message::placeholder {color:#acb7b2}
+#tip-message:focus-visible {outline:2px solid #b5e9dc;outline-offset:2px}
 @media screen and (prefers-reduced-motion:no-preference) {
   .coke-ticket {transition:transform .38s cubic-bezier(.18,.8,.22,1.35)}
   .coke-ticket:is(:hover,:focus-visible) .soda {animation:cheers .62s ease-in-out}
