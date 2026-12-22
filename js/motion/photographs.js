@@ -1,6 +1,6 @@
 // Credited photographs change independently of the scanner and its data.
 const hero = document.getElementById("hero");
-const photos = [...hero.querySelectorAll(".scene")];
+const photos = [...hero.closest(".feature-story").querySelectorAll(".scene")];
 const toggle = document.getElementById("photo-toggle");
 const prev = document.getElementById("photo-prev");
 const next = document.getElementById("photo-next");
@@ -31,6 +31,7 @@ function controls() {
   document.getElementById("photo-total").textContent = pad(ready.length);
   toggle.hidden = prev.hidden = next.hidden = count.hidden = ready.length < 2;
   source.hidden = !ready.length;
+  hero.querySelector(".gallery").hidden = !ready.length;
   sync();
 }
 

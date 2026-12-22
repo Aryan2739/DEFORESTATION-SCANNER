@@ -525,12 +525,12 @@ function runRepoHygieneTests() {
   for (const banned of ["device-mode-banner", "unlock-limits-link", "detectDeviceProfile", "CONSTRAINED_MAX_AREA_KM2"]) {
     assert.ok(!(html + css + appJs + workerJs).includes(banned), `Found removed identifier: ${banned}`);
   }
-  assert.ok(html.includes("styles.css?v=7030"));
+  assert.ok(html.includes("styles.css?v=7031"));
   assert.ok(html.includes("js/geo.js?v=26"));
   assert.ok(html.includes("js/confidence.js?v=26"));
   assert.ok(html.includes("js/exports.js?v=26"));
   assert.ok(html.includes("app.js?v=28"));
-  assert.ok(html.includes("js/motion/photographs.js?v=26"));
+  assert.ok(html.includes("js/motion/photographs.js?v=7031"));
   assert.ok(html.includes("js/motion/interactions.js?v=26"));
   assert.ok(appJs.includes("./js/worker.js?v=23"));
   // Protected worker.js remains untouched, so its internal importScripts stay pinned at ?v=21
@@ -583,8 +583,11 @@ function runRepoHygieneTests() {
   for (const [, name] of html.matchAll(/href="#([^"]+)"/g)) {
     assert.ok(ids.includes(name), "Missing destination: " + name);
   }
-  assert.match(photos[0][0], /src="assets\/xingu\.webp"/);
-  assert.match(photos[0][0], /data-title="Forest clearing, Brazil"/);
+  assert.match(photos[0][0], /landsat_madeira_22aug00/);
+  assert.match(photos[0][0], /data-title="Fishbone clearings, Brazil"/);
+  assert.match(photos[2][0], /boliviaradial_oli_2022234/);
+  assert.equal(html.match(/class="photographs"/g).length, 1);
+  assert.ok(html.includes('aria-describedby="scan-caution status-box"') && html.includes('id="report-caution"'));
   for (const name of ["xingu.webp", "orbit.webp", "expedition.webp", "earth.jpg", "clouds.png", "mark.svg", "stars.svg"]) {
     assert.ok(fs.statSync(path.join(ROOT, "assets", name)).size > 0);
   }

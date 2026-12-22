@@ -22,9 +22,9 @@ Deforestation Scanner combines open Earth observation archives, a lightweight re
 
 ## Photography
 
-- [Fires along the Rio Xingu, Brazil](https://science.nasa.gov/earth/earth-observatory/fires-along-the-rio-xingu-brazil-71256/) (ISS029-E-8032, September 17, 2011). Photograph from the ISS Expedition 29 crew, courtesy of the ISS Crew Earth Observations experiment and NASA Johnson Space Center. The first hero slide uses a 2400 px WebP copy of NASA Earth Observatory’s photograph of slash-and-burn forest clearing. It is archival visual context, not an output of a scanner run.
+- [Fishbone clearings along the Brazil-Bolivia border](https://science.nasa.gov/earth/earth-observatory/northern-bolivia-border-3801/). Natural-color Landsat 7 image acquired August 22, 2000. NASA Earth Observatory, data from the University of Maryland Global Land Cover Facility.
 - [ISS041-E-67634](https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?mission=ISS041&roll=E&frame=67634) courtesy of the Earth Science and Remote Sensing Unit, NASA Johnson Space Center. Located via [John Williams on Pinterest](https://in.pinterest.com/pin/309974386827464694/). The WebP copy comes from NASA's original 4256 px photograph.
-- [River through the forest in West Kalimantan, Indonesia](https://unsplash.com/photos/a-river-running-through-a-lush-green-forest-ktDAOnHHMuw) by [Yosafat Gusti](https://unsplash.com/@yosafgusti), via [Unsplash](https://unsplash.com/license).
+- [Radial clearings in the Tierras Bajas, Bolivia](https://science.nasa.gov/earth/earth-observatory/patterns-of-forest-change-in-bolivia-150257/). Landsat 8 image acquired August 22, 2022. NASA Earth Observatory image by Lauren Dauphin, using USGS Landsat data.
 - These photographs provide visual context. The canopy loss analysis uses the Sentinel-2 data described above.
 
 ## Globe and Case Study Imagery
