@@ -3273,10 +3273,10 @@ body .eyebrow,#hero .eyebrow,.journey .steps small,.forest-index,.footer-head,.p
     text-transform:uppercase;
     letter-spacing:-.015em;
     margin-left:-.025em;
-    color:#fffdf6;
+    color:#ffffff;
     text-shadow:0 4px 28px #0005;
   }
-  #hero-title span:last-child {color:#ffdfa4}
+  #hero-title span:last-child {color:#00e5ff}
   @media(max-width:760px) {
     #hero #hero-title {font-size:11.2vw}
   }
