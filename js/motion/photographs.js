@@ -19,6 +19,8 @@ let camera;
 let progress;
 
 function controls() {
+  // A cached secondary photo should never displace the opening image during load.
+  if (!slide.complete) return;
   const ready = photos.filter(image => image.complete && image.naturalWidth);
   const index = ready.indexOf(slide);
   if (index < 0 && ready.length) {
@@ -97,6 +99,19 @@ hero.querySelector(".gallery").addEventListener("keydown", event => {
     advance(event.key === "ArrowLeft" ? -1 : 1, true);
   }
 });
+// Horizontal swipes browse photos without intercepting vertical page scrolling.
+let touch;
+hero.addEventListener("touchstart", event => {
+  touch = event.touches.length === 1 && !event.target.closest("button, a") ? event.touches[0] : null;
+}, { passive: true });
+hero.addEventListener("touchend", event => {
+  if (!touch) return;
+  const dx = event.changedTouches[0].clientX - touch.clientX;
+  const dy = event.changedTouches[0].clientY - touch.clientY;
+  touch = null;
+  if (Math.abs(dx) > Math.max(55, 2 * Math.abs(dy))) advance(dx < 0 ? 1 : -1, true);
+}, { passive: true });
+hero.addEventListener("touchcancel", () => { touch = null; });
 for (const event of ["pointerenter", "pointerleave", "focus", "blur"]) source.addEventListener(event, sync);
 for (const image of photos) {
   image.addEventListener("load", controls);

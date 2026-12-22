@@ -525,13 +525,13 @@ function runRepoHygieneTests() {
   for (const banned of ["device-mode-banner", "unlock-limits-link", "detectDeviceProfile", "CONSTRAINED_MAX_AREA_KM2"]) {
     assert.ok(!(html + css + appJs + workerJs).includes(banned), `Found removed identifier: ${banned}`);
   }
-  assert.ok(html.includes("styles.css?v=24"));
-  assert.ok(html.includes("js/geo.js?v=24"));
-  assert.ok(html.includes("js/confidence.js?v=24"));
-  assert.ok(html.includes("js/exports.js?v=24"));
-  assert.ok(html.includes("app.js?v=24"));
-  assert.ok(html.includes("js/motion/globe.js?v=24"));
-  assert.ok(html.includes("js/motion/interactions.js?v=24"));
+  assert.ok(html.includes("styles.css?v=25"));
+  assert.ok(html.includes("js/geo.js?v=25"));
+  assert.ok(html.includes("js/confidence.js?v=25"));
+  assert.ok(html.includes("js/exports.js?v=25"));
+  assert.ok(html.includes("app.js?v=25"));
+  assert.ok(html.includes("js/motion/globe.js?v=25"));
+  assert.ok(html.includes("js/motion/interactions.js?v=25"));
   assert.ok(appJs.includes("./js/worker.js?v=22"));
   // Protected worker.js remains untouched, so its internal importScripts stay pinned at ?v=21
   assert.ok(workerJs.includes("./geo.js?v=21"));
@@ -541,15 +541,15 @@ function runRepoHygieneTests() {
   assert.ok(!/<details[^>]*id="advanced-settings"[^>]*\bopen\b/i.test(html), "advanced-settings must start collapsed");
   assert.ok(!html.includes('href="#"') && !html.includes('href=""'), "Found dead href link in index.html");
   assert.ok(html.includes('<h1 id="hero-title"><span>Track forest loss</span> <span>from space.</span></h1>'));
-  assert.ok(html.includes("js/motion/photographs.js?v=24"));
+  assert.ok(html.includes("js/motion/photographs.js?v=25"));
   const photos = [...html.matchAll(/<img class="scene[^>]*>/g)];
   assert.equal(photos.length, 3);
   for (const [tag] of photos) {
     assert.match(tag, /data-credit="[^"]+"/);
     assert.match(tag, /data-source="https:/);
   }
-  assert.match(html, /id="open-region"[^>]*|id="open-region">/);
-  assert.ok(html.indexOf('id="explore"') < html.indexOf('id="workspace"'));
+  assert.match(html, /href="#workspace"[^>]*id="open-region"/);
+  assert.ok(html.includes('id="explore"') && html.indexOf('id="explore"') < html.indexOf('id="workspace"'));
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
   assert.equal(new Set(ids).size, ids.length, "IDs must be unique");
   for (const [, name] of html.matchAll(/href="#([^"]+)"/g)) {
@@ -590,7 +590,7 @@ function runRepoHygieneTests() {
     assert.ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(content), `Emoji found in ${doc}`);
   }
   assert.ok(!(html + appJs + workerJs).includes("legacy/"));
-  console.log("PASS repo hygiene, legacy archive, docs, layout invariants, and ?v=24 frontend cache-busters");
+  console.log("PASS repo hygiene, legacy archive, docs, layout invariants, and ?v=25 frontend cache-busters");
 }
 
 runSyntaxChecks();

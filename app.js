@@ -148,9 +148,9 @@ function initMap() {
   ).addTo(map);
 
   aoiRect = L.rectangle([[s, w], [n, e]], {
-    color: "#c1fa82",
+    color: "#9be8f4",
     weight: 2,
-    fillColor: "#c1fa82",
+    fillColor: "#9be8f4",
     fillOpacity: 0.08,
   }).addTo(map);
 
@@ -162,7 +162,7 @@ function initMap() {
       circle: false,
       marker: false,
       circlemarker: false,
-      rectangle: { shapeOptions: { color: "#c1fa82", weight: 2 } },
+      rectangle: { shapeOptions: { color: "#9be8f4", weight: 2 } },
     },
     edit: { featureGroup: drawnItems, edit: false, remove: true },
   });
@@ -782,14 +782,14 @@ function renderResults(r) {
     if (tlChart) tlChart.destroy();
     if (window.Chart) tlChart = new Chart(el("tl-chart"), {
       type: "line",
-      options: { color: "#d5e1dc", scales: { x: { ticks: { color: "#b2c1bc" } }, y: { ticks: { color: "#b2c1bc" } } } },
+      options: { color: "#d5e1dc", scales: { x: { ticks: { color: "#bbc6ce" } }, y: { ticks: { color: "#bbc6ce" } } } },
       data: {
         labels: r.tl.years,
         datasets: [{
           label: `Cumulative Canopy Loss since ${yBefore} (ha)`,
           data: r.tl.ha,
-          borderColor: "#c1fa82",
-          backgroundColor: "rgba(193,250,130,0.12)",
+          borderColor: "#9be8f4",
+          backgroundColor: "rgba(155,232,244,0.12)",
           fill: true,
           tension: 0.2,
         }],
