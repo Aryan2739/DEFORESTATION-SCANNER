@@ -525,7 +525,7 @@ function runRepoHygieneTests() {
   for (const banned of ["device-mode-banner", "unlock-limits-link", "detectDeviceProfile", "CONSTRAINED_MAX_AREA_KM2"]) {
     assert.ok(!(html + css + appJs + workerJs).includes(banned), `Found removed identifier: ${banned}`);
   }
-  assert.ok(html.includes("styles.css?v=32"));
+  assert.ok(html.includes("styles.css?v=7030"));
   assert.ok(html.includes("js/geo.js?v=26"));
   assert.ok(html.includes("js/confidence.js?v=26"));
   assert.ok(html.includes("js/exports.js?v=26"));
@@ -540,7 +540,7 @@ function runRepoHygieneTests() {
   assert.ok(!html.includes("SINGLE_PAIR") && html.includes('id="advanced-settings"') && html.includes('id="technical-details"') && html.includes('id="classification-rules-details"') && html.includes('id="validation-scorecard-details"'));
   assert.ok(!/<details[^>]*id="advanced-settings"[^>]*\bopen\b/i.test(html), "advanced-settings must start collapsed");
   assert.ok(!html.includes('href="#"') && !html.includes('href=""'), "Found dead href link in index.html");
-  assert.ok(html.includes('<h1 id="hero-title"><span>See what the</span> <span>forest has lost.</span></h1>'));
+  assert.ok(html.includes('<h1 id="hero-title"><span>Track forest loss</span> <span>from space.</span></h1>'));
   assert.ok(html.includes("How verification works") && !html.includes("View sample report"));
   const photos = [...html.matchAll(/<img class="scene[^>]*>/g)];
   assert.equal(photos.length, 3);

@@ -2826,3 +2826,79 @@ input[type=text], input[type=number], select { min-height: 40px; }
 @media (prefers-reduced-transparency:reduce) {
   #workspace #scan-panel,#site-nav,.gallery {background:#121212;backdrop-filter:none}
 }
+
+/* Sample 70/30. The glass backdrop ends at the field study. */
+@media screen {
+  :root { --frost: #a9edf5 }
+  #site-nav { background:linear-gradient(120deg,#ffffff0c,transparent),rgba(8,13,15,.76); border-color:#e4ffff32 }
+  #site-nav .nav-links a[aria-current], #site-nav .nav-links a:hover,
+  .case-source a, #case-scan, #case-study .case-stat strong, #case-study .eyebrow,
+  #case-study .case-handle, .journey .eyebrow, #verification .eyebrow, #about .eyebrow { color:var(--frost) }
+  #hero .hero-copy i::before {background:var(--frost);box-shadow:0 0 14px 3px #8cdff5aa}
+  #hero .photo-count i {background:var(--frost)}
+  #hero .hero-actions #start-scan {background:#fff;color:#080d10;box-shadow:0 6px 24px #0003}
+  #hero .hero-actions #start-scan:hover {background:#dbf9fe;box-shadow:0 6px 32px #8fe1ef30}
+  #hero .hero-sub {color:#f1f7fa;text-wrap:balance}
+  .hero-section::before {
+    background:linear-gradient(180deg,#010306b3,transparent 28%,transparent 76%,#06121966),
+               linear-gradient(90deg,#000508bd,#00060a73 37%,transparent 71%);
+  }
+  #hero, #case-study {background-color:#061116}
+  #hero::after, #case-study::before {
+    content:"";position:absolute;inset:0;pointer-events:none;z-index:-3;
+    background:linear-gradient(180deg,#050a0eb5,#0412186e 38%,#04121866 72%,#040a0ec2),
+               linear-gradient(125deg,#03282678,#00111d70),
+               url(assets/xingu.webp) center 58% / cover no-repeat;
+    background-attachment:fixed;
+  }
+  #case-study {position:relative;isolation:isolate;scroll-margin-top:0;padding:clamp(108px,9vw,155px) 0 clamp(84px,9vw,155px)}
+  #case-study::after {content:"";position:absolute;inset:0;z-index:-2;pointer-events:none;background:linear-gradient(transparent 62%,#050505)}
+  #case-study .case-layout {grid-template-columns:minmax(344px,1fr) 1.65fr;gap:clamp(26px,3.6vw,60px)}
+  #case-study .case-copy {
+    padding:clamp(24px,2.6vw,42px);
+    background:linear-gradient(120deg,#ecffff12,#c9faff03 55%,#ffffff09),rgb(6 22 29 / 60%);
+    border:1px solid #e4ffff35;border-radius:24px;
+    box-shadow:inset 0 1px #fff2,0 18px 45px #0002;
+    backdrop-filter:blur(24px) saturate(115%);-webkit-backdrop-filter:blur(24px) saturate(115%);
+  }
+  #case-study .section-title {font-size:clamp(2.4rem,3.6vw,4.6rem);letter-spacing:-.052em}
+  #case-study .case-stat {
+    background:rgb(2 13 20 / 42%);border:1px solid #ddffff29;
+    box-shadow:inset 0 1px #fff1;padding:15px 19px;margin:22px 0 16px;border-radius:16px;
+  }
+  #case-study .case-stat strong {font-weight:480;line-height:1.35}
+  #case-study .case-caption,#case-study .case-source {color:#d5e1e6}
+  #case-study .case-source {font-size:.855rem}
+  #case-study .case-study-frame {border-color:#e0ffff42;box-shadow:0 16px 55px #0004}
+  #case-study .case-handle {background:#04141aba;border-color:#cffaff8c}
+  #case-study .case-handle:hover {border-color:#fff;box-shadow:0 0 0 6px #bafaff22}
+  #case-study .case-tag {background:#051217bb}
+  #case-study .case-divider {background:#d7fbff}
+  .journey .steps small {color:#b6ced1}
+  #about summary::after {color:var(--frost)}
+}
+@media screen and (max-width:940px) {
+  #case-study .case-layout {grid-template-columns:1fr}
+  #case-study {padding:88px 0 60px}
+  #case-study .case-study-frame {aspect-ratio:1.42;min-height:0}
+  #case-study .case-copy {padding:22px}
+  #case-study .case-stat {display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;padding:12px 14px;margin:16px 0}
+  #case-study .case-source {font-size:.84rem}
+  #case-study .case-caption {font-size:.77rem}
+  #case-scan {margin-top:16px}
+}
+@media screen and (hover:none), screen and (max-width:940px) {
+  #hero::after,#case-study::before {background-attachment:scroll}
+  #hero::after {mask-image:linear-gradient(#000 70%,transparent)}
+  #case-study::before {mask-image:linear-gradient(transparent,black 24%)}
+}
+@media screen and (max-width:560px) {
+  #hero.hero-section::before {background:linear-gradient(#0008,#0002,#0006)}
+  #hero-title {font-size:clamp(2rem,10.7vw,3.75rem)}
+  #hero .hero-sub {text-wrap:pretty}
+  #case-study .case-stat {font-size:.8rem}
+  #case-study .section-title {font-size:2.2rem}
+}
+@media (prefers-reduced-transparency:reduce) {
+  #case-study .case-copy,#site-nav {background:#0c1519;backdrop-filter:none}
+}
