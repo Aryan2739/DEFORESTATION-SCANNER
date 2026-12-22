@@ -525,13 +525,13 @@ function runRepoHygieneTests() {
   for (const banned of ["device-mode-banner", "unlock-limits-link", "detectDeviceProfile", "CONSTRAINED_MAX_AREA_KM2"]) {
     assert.ok(!(html + css + appJs + workerJs).includes(banned), `Found removed identifier: ${banned}`);
   }
-  assert.ok(html.includes("styles.css?v=7032"));
+  assert.ok(html.includes("styles.css?v=7033"));
   assert.ok(html.includes("js/geo.js?v=26"));
   assert.ok(html.includes("js/confidence.js?v=26"));
   assert.ok(html.includes("js/exports.js?v=26"));
   assert.ok(html.includes("app.js?v=28"));
-  assert.ok(html.includes("js/motion/photographs.js?v=7031"));
-  assert.ok(html.includes("js/motion/interactions.js?v=26"));
+  assert.ok(html.includes("js/motion/photographs.js?v=7033"));
+  assert.ok(html.includes("js/motion/interactions.js?v=7033"));
   assert.ok(appJs.includes("./js/worker.js?v=23"));
   // Protected worker.js remains untouched, so its internal importScripts stay pinned at ?v=21
   assert.ok(workerJs.includes("./geo.js?v=21"));
@@ -601,6 +601,10 @@ function runRepoHygieneTests() {
     assert.ok(ids.includes("tab-" + id), "Missing report panel: " + id);
   }
   assert.ok(html.indexOf('id="status-box"') < html.indexOf('id="advanced-settings"'));
+  assert.equal(html.match(/class="step-photo"/g)?.length, 3);
+  assert.ok(css.includes("animation-timeline:view()"));
+  const gallery = fs.readFileSync(path.join(ROOT, "js/motion/photographs.js"), "utf8");
+  assert.ok(gallery.includes("(pointer: fine) and (prefers-reduced-motion: no-preference)"));
   assert.ok(css.includes("prefers-reduced-motion: reduce"));
   assert.match(html, /id="map-tools" class="map-glass-bar hidden"/);
   assert.ok(html.includes("docs/methodology.md") && html.includes("docs/data-sources.md") && html.includes("docs/privacy.md"));

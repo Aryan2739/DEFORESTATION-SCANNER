@@ -135,3 +135,130 @@ if (forest) {
   forest.addEventListener("error", hideForest);
   if (forest.complete && !forest.naturalWidth) hideForest();
 }
+
+// Sample the existing, moving image into a small lens. No additional requests,
+// pixel readback or full-screen filter. All geometry is in CSS pixels.
+function installLens() {
+  const enabled = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
+  const layer = hero.closest(".feature-story").querySelector(".photographs");
+  const lens = document.createElement("canvas");
+  const ctx = lens.getContext("2d");
+  if (!ctx) return;
+  lens.className = "water-lens";
+  lens.hidden = true;
+  layer.append(lens);
+  let x, y, tx, ty, radius, half, alpha = 0, active = false;
+  let tick = 0, last = 0, angle = 0, stretch = 0;
+  const tau = Math.PI * 2;
+
+  function resize() {
+    radius = Math.min(136, Math.max(76, innerWidth * .084), innerHeight * .2);
+    half = Math.ceil(radius * 1.58);
+    const density = Math.min(2, devicePixelRatio);
+    lens.width = lens.height = Math.ceil(half * 2 * density);
+    lens.style.width = lens.style.height = 2 * half + "px";
+    ctx.setTransform(density, 0, 0, density, half * density, half * density);
+  }
+  function reset() {
+    cancelAnimationFrame(tick);
+    tick = last = alpha = stretch = 0;
+    active = false;
+    lens.hidden = true;
+  }
+  function move(event) {
+    if (!enabled.matches || event.pointerType !== "mouse" ||
+        event.target.closest("a,button,.gallery") || event.buttons) {
+      active = false;
+      return;
+    }
+    tx = event.clientX;
+    ty = event.clientY;
+    active = true;
+    if (!tick) {
+      if (!radius) resize();
+      x = tx;
+      y = ty;
+      tick = requestAnimationFrame(draw);
+    }
+  }
+  function draw(now) {
+    const dt = Math.min(54, now - last || 16);
+    if (dt < 25 && Math.abs(tx-x) + Math.abs(ty-y) < .4 && alpha > .99 && active) {
+      tick = requestAnimationFrame(draw);
+      return;
+    }
+    last = now;
+    const dx = tx - x, dy = ty - y;
+    const speed = Math.hypot(dx, dy);
+    const follow = 1 - Math.exp(-dt / 57);
+    x += dx * follow;
+    y += dy * follow;
+    alpha += ((active ? 1 : 0) - alpha) * (1 - Math.exp(-dt / 108));
+    if (!active && alpha < .012) return reset();
+    stretch += (Math.min(.28, speed / 490) - stretch) * (1 - Math.exp(-dt / 95));
+    if (speed > 2) {
+      const delta = Math.atan2(dy, dx) - angle;
+      angle += Math.atan2(Math.sin(delta), Math.cos(delta)) * follow;
+    }
+
+    const box = layer.getBoundingClientRect();
+    const t = now * .001;
+    const r = radius * (.66 + alpha * .34);
+    const rim = new Path2D();
+    for (let i = 0; i < 96; i++) {
+      const a = tau * i / 96;
+      const ripple = .046 * Math.sin(3*a + 1.45*t) + .025 * Math.cos(4*a - t);
+      const distance = r * (1 + ripple + stretch * Math.cos(2*(a-angle)) * .8);
+      rim.lineTo(distance * Math.cos(a), distance * Math.sin(a));
+    }
+    rim.closePath();
+    ctx.clearRect(-half, -half, half*2, half*2);
+    ctx.save();
+    ctx.clip(rim);
+    // Match object-fit: cover, including the slideshow camera and the Bolivia crop.
+    for (const photo of photos) {
+      if (!photo.naturalWidth) continue;
+      const style = getComputedStyle(photo);
+      const weight = Number(style.opacity);
+      if (!weight) continue;
+      const b = photo.getBoundingClientRect();
+      const [px, py] = style.objectPosition.split(" ").map(v => parseFloat(v) / 100);
+      const scale = Math.max(b.width / photo.naturalWidth, b.height / photo.naturalHeight);
+      const w = photo.naturalWidth * scale, h = photo.naturalHeight * scale;
+      const left = b.left + (b.width-w) * px - x;
+      const top = b.top + (b.height-h) * py - y;
+      ctx.globalAlpha = weight;
+      const zoom = 1 + .095 * alpha;
+      ctx.drawImage(photo, left * zoom, top * zoom, w * zoom, h * zoom);
+    }
+    ctx.globalAlpha = 1;
+    const edge = ctx.createRadialGradient(0,0,r*.62,0,0,r*1.09);
+    edge.addColorStop(0,"#00000000");
+    edge.addColorStop(.77,"#04202a38");
+    edge.addColorStop(1,"#c8ffff40");
+    ctx.fillStyle = edge;
+    ctx.fillRect(-half,-half,half*2,half*2);
+    ctx.restore();
+    const glint = ctx.createLinearGradient(-r,-r,r,r);
+    glint.addColorStop(0,"#ffffffee");
+    glint.addColorStop(.48,"#aaffff14");
+    glint.addColorStop(1,"#d8ffffba");
+    ctx.strokeStyle = glint;
+    ctx.lineWidth = 1.25;
+    ctx.stroke(rim);
+    lens.style.transform = "translate3d(" + (x-box.left-half) + "px," + (y-box.top-half) + "px,0)";
+    lens.style.opacity = alpha * .79;
+    lens.hidden = false;
+    tick = requestAnimationFrame(draw);
+  }
+  hero.addEventListener("pointermove", move, { passive:true });
+  for (const type of ["pointerleave","pointercancel","pointerdown"]) {
+    hero.addEventListener(type, () => { active = false; });
+  }
+  window.addEventListener("scroll", () => { active = false; }, { passive:true });
+  window.addEventListener("resize", () => { reset(); radius = 0; });
+  window.addEventListener("blur", reset);
+  document.addEventListener("visibilitychange", reset);
+  enabled.addEventListener("change", reset);
+}
+installLens();

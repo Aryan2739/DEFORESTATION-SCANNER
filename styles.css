@@ -2933,3 +2933,120 @@ input[type=text], input[type=number], select { min-height: 40px; }
   #report-caution strong {display:block}
   #report-caution svg {display:none}
 }
+
+/* Optical layer lives over the shade, beneath all content and hit targets. */
+.water-lens {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  pointer-events: none;
+  filter: saturate(1.13) contrast(1.06) brightness(1.09);
+}
+.step-photo {
+  position: relative;
+  aspect-ratio: 2.4;
+  overflow: hidden;
+  margin-bottom: 22px;
+  border-radius: 14px;
+  isolation: isolate;
+}
+.step-photo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 48%;
+}
+.step-photo img + img {clip-path:inset(0 0 0 50%)}
+.step-photo::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  box-shadow:inset 0 0 0 1px #ffffff24;
+}
+.steps article:nth-child(2) .step-photo::before {
+  content:"";
+  position:absolute;
+  z-index:1;
+  inset:0 auto 0 50%;
+  width:2px;
+  background:white;
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+  @supports (animation-timeline:view()) {
+    @keyframes aperture {
+      from {clip-path:inset(43% 8% round 18px)}
+      to {clip-path:inset(0 round 18px)}
+    }
+    #case-study-frame:not(:focus-within):not(.engaged) {
+      animation:aperture cubic-bezier(.22,.65,.31,1) backwards;
+      animation-timeline:view();
+      animation-range:entry 0% entry 44%;
+    }
+  }
+  @keyframes curtain {
+    from {clip-path:inset(var(--start,0 100% 0 0) round 14px)}
+    to {clip-path:inset(0 round 14px)}
+  }
+  @keyframes approach-photo {from {transform:scale(1.12)}}
+  .steps article:nth-child(2) {--start:0 0 100% 0;--beat:95ms}
+  .steps article:nth-child(3) {--start:45% 45% 45% 45%;--beat:190ms}
+  .steps .in-view .step-photo {
+    animation:curtain .96s cubic-bezier(.2,.72,.22,1) var(--beat,0ms) backwards;
+  }
+  .steps .in-view img {
+    animation:approach-photo 1.35s cubic-bezier(.2,.72,.22,1) var(--beat,0ms) backwards;
+  }
+  .steps .in-view > :not(.step-photo), .case-copy.revealed > * {
+    animation:arrive .68s cubic-bezier(.2,.72,.22,1) var(--beat,0ms) backwards;
+  }
+  .case-copy.revealed {animation:none}
+  .case-copy.revealed h2 {--beat:75ms}
+  .case-copy.revealed p {--beat:140ms}
+  .case-copy.revealed .case-stat {--beat:205ms}
+  .case-copy.revealed :is(.case-source,.text-link) {--beat:260ms}
+  .case-copy:focus-within > * {animation:none}
+  .journal details[open] p {animation:arrive .36s ease-out}
+  @supports (interpolate-size:allow-keywords) {
+    .journal details {interpolate-size:allow-keywords}
+    .journal details::details-content {
+      height:0;
+      overflow:clip;
+      transition:height .32s ease,content-visibility .32s allow-discrete;
+    }
+    .journal details[open]::details-content {height:auto}
+  }
+  @media (max-width:940px) {
+    .steps article.in-view {--beat:0ms}
+  }
+  @media (min-width:901px) {
+    #site-nav .nav-links a {position:relative;isolation:isolate}
+    #site-nav .nav-links a::before {
+      content:"";
+      position:absolute;
+      z-index:-1;
+      inset:-8px -11px;
+      border-radius:22px;
+      background:#ffffff12;
+      box-shadow:inset 0 1px #ffffff24;
+      opacity:0;
+      transform:scale(.86);
+      transition:opacity .22s,transform .3s;
+    }
+    #site-nav .nav-links a:is(:hover,:focus-visible)::before {opacity:1;transform:none}
+  }
+}
+@media print, (prefers-reduced-motion:reduce), (hover:none) {
+  .water-lens {display:none}
+}
+
+.metric-card .roll {display:none}
+@media screen and (prefers-reduced-motion:no-preference) {
+  .metric-card:has(.counting) {display:grid;grid-template-columns:minmax(0,1fr)}
+  .metric-card .counting,.metric-card .roll {grid-area:2/1}
+  .metric-card .roll {display:block;pointer-events:none;user-select:none}
+  .metric-card .counting {opacity:0}
+}

@@ -57,6 +57,7 @@ function scrub(ev) {
 }
 frame.addEventListener("pointerdown", ev => {
   if (!ev.isPrimary || ev.button !== 0) return;
+  frame.classList.add("engaged");
   frame.setPointerCapture(ev.pointerId);
   scrub(ev);
 });
@@ -71,6 +72,7 @@ handle.addEventListener("keydown", ev => {
   if (Object.hasOwn(next, ev.key)) {
     ev.preventDefault();
     touched = true;
+    frame.classList.add("engaged");
     split(next[ev.key]);
   }
 });
@@ -90,7 +92,7 @@ if ("IntersectionObserver" in window) {
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   // One pass demonstrates the divider, always yielding to input.
   const sample = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return;
+    if (!entry.isIntersecting || entry.intersectionRatio < .44) return;
     sample.disconnect();
     if (motion.matches || touched || ![...frame.querySelectorAll("img")].every(img => img.naturalWidth)) return;
     const start = performance.now();
@@ -116,4 +118,59 @@ if ("IntersectionObserver" in window) {
   }, { threshold: .1 });
   document.querySelectorAll(".case-copy, .verify-card, .verify-panel, .results-head-screen")
     .forEach(node => reveal.observe(node));
+}
+
+for (const image of document.querySelectorAll(".step-photo img")) {
+  const hide = () => { image.parentElement.hidden = true; };
+  image.addEventListener("error", hide);
+  if (image.complete && !image.naturalWidth) hide();
+}
+
+if ("IntersectionObserver" in window) {
+  const steps = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      entry.target.classList.add("in-view");
+      steps.unobserve(entry.target);
+    }
+  }, { rootMargin:"0px 0px -5% 0px", threshold:.08 });
+  document.querySelectorAll(".steps article").forEach(node => steps.observe(node));
+
+  // Decorative counters are siblings. Exports and screen readers always get
+  // the original result, including its precision, sign and units.
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  const readings = new IntersectionObserver(entries => {
+    for (const {target, isIntersecting} of entries) {
+      if (!isIntersecting) continue;
+      readings.unobserve(target);
+      const raw = target.textContent.trim();
+      const parts = raw.match(/^([+−-]?)([\d,]+)(\.\d+)?(\s*%?)$/);
+      if (!parts || reduce.matches) continue;
+      const value = Number((parts[2] + (parts[3] || "")).replaceAll(",", ""));
+      if (!value || !Number.isFinite(value)) continue;
+      const digits = (parts[3]?.length || 1) - 1;
+      const format = new Intl.NumberFormat("en-US", {
+        minimumFractionDigits:digits, maximumFractionDigits:digits,
+        useGrouping:parts[2].includes(",")
+      });
+      const copy = document.createElement("div");
+      copy.className = "metric-val roll";
+      copy.setAttribute("aria-hidden", "true");
+      target.after(copy);
+      target.classList.add("counting");
+      const start = performance.now();
+      function count(now) {
+        const t = Math.max(0, (now-start)/640);
+        if (t >= 1 || reduce.matches || target.textContent.trim() !== raw) {
+          target.classList.remove("counting");
+          copy.remove();
+          return;
+        }
+        copy.textContent = parts[1] + format.format(value * (1 - (1-t)**4)) + parts[4];
+        requestAnimationFrame(count);
+      }
+      count(start);
+    }
+  }, {threshold:.4});
+  document.querySelectorAll(".metric-card .metric-val").forEach(node => readings.observe(node));
 }
