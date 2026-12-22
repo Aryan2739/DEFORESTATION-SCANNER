@@ -9,6 +9,7 @@ const APP_CONFIG = {
     "Rondônia: Amazon Arc, Brazil": [-63.50, -10.75, -63.40, -10.65],
     "East Kalimantan: Borneo, Indonesia": [117.35, 0.95, 117.45, 1.05],
     "Chandrapur: Tadoba Buffer, India": [79.32, 19.82, 79.44, 19.94],
+    "Congo Basin, DR Congo": [24.40, 0.90, 24.50, 1.00],
     "Select on Map / Custom AOI": null,
   },
   preset_defaults: {
@@ -16,6 +17,7 @@ const APP_CONFIG = {
     "Rondônia: Amazon Arc, Brazil": { y1: 2017, y2: 2024, m1: 1, m2: 12 },
     "East Kalimantan: Borneo, Indonesia": { y1: 2017, y2: 2024, m1: 1, m2: 12 },
     "Chandrapur: Tadoba Buffer, India": { y1: 2017, y2: 2024, m1: 10, m2: 12 },
+    "Congo Basin, DR Congo": { y1: 2017, y2: 2024, m1: 1, m2: 12 },
   },
   max_area_by_res: GeoUtils.MAX_AREA_BY_RES,
   max_timeline_area_10m: GeoUtils.MAX_TIMELINE_AREA_10M,
@@ -89,6 +91,7 @@ function updateTelemetryStrip() {
   const coord = (n, positive, negative) => Math.abs(n).toFixed(4) + "°" + (n < 0 ? negative : positive);
   el("map-place").textContent = appConfig.regions[el("region-preset").value]
     ? el("region-preset").value : "Custom area";
+  el("area-size").textContent = area.toFixed(1) + " km² / " + maxKm2 + " km²";
   el("telemetry-text").innerHTML =
     `<strong>${area.toFixed(1)} km²</strong> of ${maxKm2} km² &nbsp; · &nbsp; ${crs} &nbsp; · &nbsp; ` +
     `${coord(w, "E", "W")}, ${coord(s, "N", "S")} to ${coord(e, "E", "W")}, ${coord(n, "N", "S")}`;
@@ -113,8 +116,19 @@ function syncInputsFromBbox() {
   if (map && aoiRect) {
     const bounds = [[currentBbox[1], currentBbox[0]], [currentBbox[3], currentBbox[2]]];
     aoiRect.setBounds(bounds);
-    map.fitBounds(bounds, { padding: [30, 30] });
+    frameSelection(bounds);
   }
+}
+
+function frameSelection(bounds) {
+  const wide = matchMedia("(min-width: 901px)").matches;
+  const panel = el("scan-panel").getBoundingClientRect();
+  const layers = !el("map-tools").classList.contains("hidden");
+  map.fitBounds(bounds, {
+    paddingTopLeft: wide ? [panel.right + 28, layers ? 240 : 144] : [18, 24],
+    paddingBottomRight: wide ? [84, 102] : [48, 36],
+    animate: false
+  });
 }
 
 function initMap() {
@@ -124,7 +138,8 @@ function initMap() {
     return;
   }
   const [w, s, e, n] = currentBbox;
-  map = L.map("map", { center: [(s + n) / 2, (w + e) / 2], zoom: 11 });
+  map = L.map("map", { center: [(s + n) / 2, (w + e) / 2], zoom: 11, zoomControl: false, scrollWheelZoom: false, zoomSnap: .25 });
+  L.control.zoom({ position: "topright" }).addTo(map);
 
   const esriSat = L.tileLayer(
     "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
@@ -148,21 +163,22 @@ function initMap() {
   ).addTo(map);
 
   aoiRect = L.rectangle([[s, w], [n, e]], {
-    color: "#9be8f4",
-    weight: 2,
-    fillColor: "#9be8f4",
+    color: "#ffffff",
+    className: "scan-outline", weight: 2,
+    fillColor: "#ffffff",
     fillOpacity: 0.08,
   }).addTo(map);
 
   drawnItems = new L.FeatureGroup().addTo(map);
   const drawControl = new L.Control.Draw({
+    position: "topright",
     draw: {
       polyline: false,
       polygon: false,
       circle: false,
       marker: false,
       circlemarker: false,
-      rectangle: { shapeOptions: { color: "#9be8f4", weight: 2 } },
+      rectangle: { shapeOptions: { color: "#ffffff", weight: 2 } },
     },
     edit: { featureGroup: drawnItems, edit: false, remove: true },
   });
@@ -527,7 +543,7 @@ async function populateResultMapOverlays(r) {
   }).addTo(rMap);
 
   syncResultLayerVisibility();
-  rMap.fitBounds(bounds, { padding: [20, 20] });
+  frameSelection(bounds);
 }
 
 function renderConfidence(conf) {
@@ -638,11 +654,11 @@ function renderKeyFindings(r) {
   const seasonText = season ? ` (${season})` : "";
   const highPct = r.confidence?.tiers?.high?.pct;
   const highText = typeof highPct === "number"
-    ? `, with ${highPct}% showing strong clearing signals`
+    ? `. Strong signals cover ${highPct}% of the flagged area`
     : "";
 
   const sentence1 =
-    `Detected ${f.canopy_loss_detected_ha.toLocaleString()} ha of canopy loss between ` +
+    `We flagged ${f.canopy_loss_detected_ha.toLocaleString()} ha of possible canopy loss between ` +
     `${yBefore} and ${yAfter}${seasonText}${highText}.`;
 
   const agreedPct = r.confidence?.reference_agreement?.agreed_pct_of_detected;
@@ -653,10 +669,10 @@ function renderKeyFindings(r) {
   if (typeof agreedPct === "number" && r.hansen_ver) {
     if (hansenMatchEl) hansenMatchEl.textContent = `${agreedPct}%`;
     sentence2 =
-      `That spans ${f.disturbance_patches_count.toLocaleString()} disturbance patches, with ` +
+      `We found ${f.disturbance_patches_count.toLocaleString()} patches covering ${f.percent_canopy_loss_detected}% of the starting canopy, with ` +
       `${agreedPct}% overlapping Hansen global reference data.`;
     const haNote = typeof agreedHa === "number" ? `${agreedHa.toLocaleString()} ha matched | ` : "";
-    hansenHighlight.textContent = `${haNote}${r.hansen_ver} (through ${r.last_year}) | Open Hansen GFC Validation tab for agreement map and scorecard`;
+    hansenHighlight.textContent = `${haNote}Hansen through ${r.last_year}. Overlap measures agreement between maps. It cannot tell you the accuracy or the cause of the change.`;
     hansenHighlight.classList.remove("hidden");
   } else {
     if (hansenMatchEl) hansenMatchEl.textContent = "N/A";
@@ -667,7 +683,9 @@ function renderKeyFindings(r) {
     hansenHighlight.textContent = "";
   }
 
-  el("key-findings-text").textContent = `${sentence1} ${sentence2}`;
+  el("key-findings-text").textContent = f.canopy_loss_detected_ha ? `${sentence1} ${sentence2}` :
+    "No canopy loss met these thresholds. Check image quality and seasonal coverage before concluding that the area was unchanged.";
+  el("follow-up").textContent = "Compare the same patch in both images. Check for harvest, fire or seasonal change before interpreting a clearing as permanent.";
 }
 
 function downloadBeforeAfterPair(r) {
@@ -791,7 +809,7 @@ function renderResults(r) {
         datasets: [{
           label: `Cumulative Canopy Loss since ${yBefore} (ha)`,
           data: r.tl.ha,
-          borderColor: "#9be8f4",
+          borderColor: "#ffffff",
           backgroundColor: "rgba(155,232,244,0.12)",
           fill: true,
           tension: 0.2,
@@ -917,7 +935,8 @@ function ensureWorker() {
     if (!msg || msg.requestId !== activeRequestId) return;
 
     if (msg.type === "progress") {
-      showStatus(msg.message);
+      if (window.scanProgress) window.scanProgress(msg.message);
+      else showStatus(msg.message);
       return;
     }
     if (msg.type === "cancelled") {
@@ -931,6 +950,7 @@ function ensureWorker() {
       clearCancelTimer();
       el("status-box").classList.add("hidden");
       renderResults(msg.result);
+      window.dispatchEvent(new CustomEvent("ds:report"));
       setRunningState(false);
       el("results-section").scrollIntoView();
       return;
@@ -1047,7 +1067,7 @@ function init() {
   Object.keys(appConfig.regions).forEach((name) => {
     const opt = document.createElement("option");
     opt.value = name;
-    opt.textContent = name;
+    opt.textContent = name.replace("Select on Map / Custom AOI", "Custom area").replace(" PEKB Mine", "");
     presetSel.appendChild(opt);
   });
 
@@ -1079,7 +1099,7 @@ function init() {
 
   presetSel.addEventListener("change", () => {
     el("place-search").value = "";
-    el("place-search-msg").textContent = "You can also select an area on the map.";
+    el("place-search-msg").textContent = "";
     const b = appConfig.regions[presetSel.value];
     const defaults = appConfig.preset_defaults?.[presetSel.value];
     if (defaults) {
@@ -1163,7 +1183,7 @@ function init() {
         setTimeout(() => {
           map.invalidateSize();
           if (resultsBoundsRect) {
-            map.fitBounds(resultsBoundsRect.getBounds(), { padding: [20, 20] });
+            frameSelection(resultsBoundsRect.getBounds());
           }
         }, 250);
       }
@@ -1276,7 +1296,7 @@ function init() {
   if (!window.L?.Control?.Draw) {
     el("tab-btn-map").classList.add("hidden");
     syncInputsFromBbox();
-    el("map").textContent = "Map unavailable. Select a region or enter coordinates in Advanced settings.";
+    el("map").textContent = "Map unavailable. Select a region or enter coordinates in Expert settings.";
     return;
   }
   initMap();
@@ -1289,7 +1309,7 @@ function init() {
   let mapResizeTimer = null;
   window.addEventListener("resize", () => {
     clearTimeout(mapResizeTimer);
-    mapResizeTimer = setTimeout(() => { if (map) map.invalidateSize(); }, 150);
+    mapResizeTimer = setTimeout(() => { if (map) { map.invalidateSize(); frameSelection(aoiRect.getBounds()); } }, 150);
   }, { passive: true });
 }
 

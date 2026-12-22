@@ -19,6 +19,7 @@ function runSyntaxChecks() {
     "js/worker.js",
     "js/motion/photographs.js",
     "js/motion/interactions.js",
+  "js/studio.js",
     "functions/api/hansen.js",
   ];
   for (const rel of files) {
@@ -524,11 +525,11 @@ function runRepoHygieneTests() {
   for (const banned of ["device-mode-banner", "unlock-limits-link", "detectDeviceProfile", "CONSTRAINED_MAX_AREA_KM2"]) {
     assert.ok(!(html + css + appJs + workerJs).includes(banned), `Found removed identifier: ${banned}`);
   }
-  assert.ok(html.includes("styles.css?v=30"));
+  assert.ok(html.includes("styles.css?v=31"));
   assert.ok(html.includes("js/geo.js?v=26"));
   assert.ok(html.includes("js/confidence.js?v=26"));
   assert.ok(html.includes("js/exports.js?v=26"));
-  assert.ok(html.includes("app.js?v=26"));
+  assert.ok(html.includes("app.js?v=27"));
   assert.ok(html.includes("js/motion/photographs.js?v=26"));
   assert.ok(html.includes("js/motion/interactions.js?v=26"));
   assert.ok(appJs.includes("./js/worker.js?v=23"));
@@ -539,7 +540,7 @@ function runRepoHygieneTests() {
   assert.ok(!html.includes("SINGLE_PAIR") && html.includes('id="advanced-settings"') && html.includes('id="technical-details"') && html.includes('id="classification-rules-details"') && html.includes('id="validation-scorecard-details"'));
   assert.ok(!/<details[^>]*id="advanced-settings"[^>]*\bopen\b/i.test(html), "advanced-settings must start collapsed");
   assert.ok(!html.includes('href="#"') && !html.includes('href=""'), "Found dead href link in index.html");
-  assert.ok(html.includes('<h1 id="hero-title"><span>Track forest loss</span> <span>from space.</span></h1>'));
+  assert.ok(html.includes('<h1 id="hero-title"><span>See what the</span> <span>forest has lost.</span></h1>'));
   assert.ok(html.includes("How verification works") && !html.includes("View sample report"));
   const photos = [...html.matchAll(/<img class="scene[^>]*>/g)];
   assert.equal(photos.length, 3);
@@ -551,9 +552,11 @@ function runRepoHygieneTests() {
   const orderMarks = [
     html.indexOf('id="hero"'),
     html.indexOf('id="case-study"'),
-    html.indexOf('id="verification"'),
+    html.indexOf('id="guide"'),
     html.indexOf('id="workspace"'),
     html.indexOf('id="results"'),
+    html.indexOf('id="verification"'),
+    html.indexOf('id="about"'),
     html.indexOf("<footer"),
   ];
   assert.ok(orderMarks.every((idx) => idx >= 0), "Missing required section");
@@ -571,6 +574,11 @@ function runRepoHygieneTests() {
   }
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
   assert.equal(new Set(ids).size, ids.length, "IDs must be unique");
+  const studio = fs.readFileSync(path.join(ROOT, "js/studio.js"), "utf8");
+  for (const [, id] of studio.matchAll(/\bel\("([^"]+)"\)/g)) {
+    assert.ok(ids.includes(id), "Missing studio control: " + id);
+  }
+  assert.ok(html.includes("Scan Hasdeo · 2017–2024") && html.includes("cannot be compared directly"));
   for (const [, name] of html.matchAll(/href="#([^"]+)"/g)) {
     assert.ok(ids.includes(name), "Missing destination: " + name);
   }
