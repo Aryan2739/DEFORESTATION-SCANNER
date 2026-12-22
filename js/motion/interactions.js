@@ -92,7 +92,7 @@ if ("IntersectionObserver" in window) {
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   // One pass demonstrates the divider, always yielding to input.
   const sample = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting || entry.intersectionRatio < .44) return;
+    if (!entry.isIntersecting || entry.intersectionRatio < .71) return;
     sample.disconnect();
     if (motion.matches || touched || ![...frame.querySelectorAll("img")].every(img => img.naturalWidth)) return;
     const start = performance.now();
@@ -106,7 +106,7 @@ if ("IntersectionObserver" in window) {
       if (t < 1) requestAnimationFrame(intro);
     }
     requestAnimationFrame(intro);
-  }, { threshold: .45 });
+  }, { threshold: .72 });
   sample.observe(frame);
 
   const reveal = new IntersectionObserver(entries => {

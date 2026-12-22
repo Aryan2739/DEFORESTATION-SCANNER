@@ -2982,9 +2982,9 @@ input[type=text], input[type=number], select { min-height: 40px; }
       to {clip-path:inset(0 round 18px)}
     }
     #case-study-frame:not(:focus-within):not(.engaged) {
-      animation:aperture cubic-bezier(.22,.65,.31,1) backwards;
+      animation:aperture cubic-bezier(.42,0,.22,1) backwards;
       animation-timeline:view();
-      animation-range:entry 0% entry 44%;
+      animation-range:entry 18% entry 82%;
     }
   }
   @keyframes curtain {

@@ -257,7 +257,7 @@ function installLens() {
   }
   window.addEventListener("scroll", () => { active = false; }, { passive:true });
   window.addEventListener("resize", () => { reset(); radius = 0; });
-  window.addEventListener("blur", reset);
+  window.addEventListener("blur", () => { active = false; });
   document.addEventListener("visibilitychange", reset);
   enabled.addEventListener("change", reset);
 }
