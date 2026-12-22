@@ -5,7 +5,7 @@ const APP_CONFIG = {
   current_year: new Date().getFullYear(),
   regions: {
     "Hasdeo Arand PEKB Mine, India": [82.775, 22.795, 82.845, 22.854],
-    "Rond�nia: Amazon Arc, Brazil": [-63.50, -10.75, -63.40, -10.65],
+    "Rondônia: Amazon Arc, Brazil": [-63.50, -10.75, -63.40, -10.65],
     "East Kalimantan: Borneo, Indonesia": [117.35, 0.95, 117.45, 1.05],
     "Chandrapur: Tadoba Buffer, India": [79.32, 19.82, 79.44, 19.94],
     "Congo Basin, DR Congo": [24.40, 0.90, 24.50, 1.00],
@@ -13,7 +13,7 @@ const APP_CONFIG = {
   },
   preset_defaults: {
     "Hasdeo Arand PEKB Mine, India": { y1: 2017, y2: 2024, m1: 10, m2: 12 },
-    "Rond�nia: Amazon Arc, Brazil": { y1: 2017, y2: 2024, m1: 1, m2: 12 },
+    "Rondônia: Amazon Arc, Brazil": { y1: 2017, y2: 2024, m1: 1, m2: 12 },
     "East Kalimantan: Borneo, Indonesia": { y1: 2017, y2: 2024, m1: 1, m2: 12 },
     "Chandrapur: Tadoba Buffer, India": { y1: 2017, y2: 2024, m1: 10, m2: 12 },
     "Congo Basin, DR Congo": { y1: 2017, y2: 2024, m1: 1, m2: 12 },
@@ -87,12 +87,12 @@ function updateTelemetryStrip() {
   const area = GeoUtils.calcAreaKm2(currentBbox);
   const crs = GeoUtils.utmCrs(currentBbox);
   const [w, s, e, n] = currentBbox;
-  const coord = (n, positive, negative) => Math.abs(n).toFixed(4) + "�" + (n < 0 ? negative : positive);
+  const coord = (n, positive, negative) => Math.abs(n).toFixed(4) + "°" + (n < 0 ? negative : positive);
   el("map-place").textContent = appConfig.regions[el("region-preset").value]
     ? el("region-preset").value : "Custom area";
-  el("area-size").textContent = area.toFixed(1) + " km� / " + maxKm2 + " km�";
+  el("area-size").textContent = area.toFixed(1) + " km² / " + maxKm2 + " km²";
   el("telemetry-text").innerHTML =
-    `<strong>${area.toFixed(1)} km�</strong> of ${maxKm2} km� &nbsp; � &nbsp; ${crs} &nbsp; � &nbsp; ` +
+    `<strong>${area.toFixed(1)} km²</strong> of ${maxKm2} km² &nbsp; · &nbsp; ${crs} &nbsp; · &nbsp; ` +
     `${coord(w, "E", "W")}, ${coord(s, "N", "S")} to ${coord(e, "E", "W")}, ${coord(n, "N", "S")}`;
   const cLat = (s + n) / 2;
   const cLon = (w + e) / 2;
@@ -211,9 +211,6 @@ function initMap() {
 
 function toggleMapVisibility() {
   el("map-section").classList.remove("hidden");
-  const preset = el("region-preset");
-  const picker = el("region-picker-button");
-  if (preset && picker) picker.firstChild.textContent = `${preset.selectedOptions[0]?.textContent || "Custom area"} `;
   initMap();
 }
 
@@ -493,7 +490,7 @@ async function populateResultMapOverlays(r) {
   clearResultMapOverlays();
   if (!map) return;
   el("map-tools").classList.remove("hidden");
-  el("mapped-years").textContent = r.years.join(" - ");
+  el("mapped-years").textContent = r.years.join(" – ");
   el("map-key").classList.remove("hidden");
   const rMap = ensureResultsMap();
   const bounds = gridBoundsWgs84(r.transform, r.width, r.height, r.crs);
@@ -767,7 +764,7 @@ function renderResults(r) {
   const [yBefore, yAfter] = r.years;
   el("report-title").textContent = f.region;
   el("report-meta").textContent = [`${yBefore} to ${yAfter}`, r.analysis_info?.months_label,
-    r.analysis_info?.resolution_m && `${r.analysis_info.resolution_m} m/px`].filter(Boolean).join(" � ");
+    r.analysis_info?.resolution_m && `${r.analysis_info.resolution_m} m/px`].filter(Boolean).join(" · ");
   el("print-report-title").textContent = `${f.region} (${yBefore} vs ${yAfter})`;
   el("print-report-meta").textContent =
     `Generated ${new Date().toISOString().slice(0, 10)} | Resolution: ${r.analysis_info?.resolution_m ?? ""} m/px | ` +
@@ -775,7 +772,7 @@ function renderResults(r) {
 
   drawRgbaToCanvas(el("overlay-img"), r.width, r.height, r.overlayRgba);
   el("overlay-caption").textContent =
-    `Red overlay indicates spectral canopy loss detected between ${yBefore} and ${yAfter} (${r.width}x${r.height} px, ${r.crs}).`;
+    `Red overlay indicates spectral canopy loss detected between ${yBefore} and ${yAfter} (${r.width}×${r.height} px, ${r.crs}).`;
 
   // Split comparison canvases
   drawRgbaToCanvas(el("swipe-after"), r.width, r.height, r.rgbARgba);
@@ -891,7 +888,7 @@ function setRunningState(running) {
     resultsLink.textContent = running ? "Progress" : "Results";
   }
   btn.classList.toggle("is-scanning", running);
-  btn.textContent = running ? "Scanning." : "Run analysis";
+  btn.textContent = running ? "Scanning…" : "Run analysis";
   if (cancelBtn) {
     cancelBtn.classList.toggle("hidden", !running);
     cancelBtn.disabled = false;
@@ -1039,7 +1036,7 @@ function runAnalysis(profileOverride = null) {
   activeArea = payload;
   clearResultMapOverlays();
   setRunningState(true);
-  showStatus("Finding satellite images for the selected years.");
+  showStatus("Finding satellite images for the selected years…");
   el("status-box").scrollIntoView({ block: "nearest" });
 
   try {
@@ -1064,89 +1061,17 @@ function downloadBlob(content, filename, mime) {
 }
 
 function init() {
-  const tipMessage = el("tip-message");
-  if (tipMessage) {
-    const updateTipNotes = () => {
-      document.querySelectorAll(".tip-amounts a").forEach((link) => {
-        const base = link.dataset.baseHref || link.getAttribute("href");
-        link.dataset.baseHref = base;
-        const message = tipMessage.value.trim().replace(/\s+/g, " ");
-        link.setAttribute("href", message
-          ? base.replace(/tn=[^&]*/, `tn=${encodeURIComponent(`Deforestation Scanner support - ${message}`)}`)
-          : base);
-      });
-    };
-    tipMessage.addEventListener("input", updateTipNotes);
-  }
   el("y1").max = appConfig.current_year;
   el("y2").max = appConfig.current_year;
   el("footer-copy").innerHTML = `&copy; ${appConfig.current_year} ${appConfig.app_name}`;
 
   const presetSel = el("region-preset");
-  const customName = "Select on Map / Custom AOI";
-  [customName, ...Object.keys(appConfig.regions).filter((name) => name !== customName)].forEach((name) => {
+  Object.keys(appConfig.regions).forEach((name) => {
     const opt = document.createElement("option");
     opt.value = name;
     opt.textContent = name.replace("Select on Map / Custom AOI", "Custom area").replace(" PEKB Mine", "");
     presetSel.appendChild(opt);
   });
-
-  // Keep the original select as the scanner's state source while presenting a styled list.
-  presetSel.value = "Hasdeo Arand PEKB Mine, India";
-  const pickerButton = el("region-picker-button");
-  const pickerList = el("region-picker-list");
-  const updatePicker = () => {
-    pickerButton.firstChild.textContent = `${presetSel.selectedOptions[0]?.textContent || "Custom area"} `;
-    pickerList.querySelectorAll("[role=option]").forEach((item) => {
-      item.setAttribute("aria-selected", String(item.dataset.value === presetSel.value));
-    });
-  };
-  const closePicker = () => {
-    pickerList.hidden = true;
-    pickerButton.setAttribute("aria-expanded", "false");
-  };
-  [...presetSel.options].forEach((option) => {
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = "region-picker-option";
-    item.setAttribute("role", "option");
-    item.dataset.value = option.value;
-    item.textContent = option.textContent;
-    item.addEventListener("click", () => {
-      presetSel.value = option.value;
-      presetSel.dispatchEvent(new Event("change"));
-      closePicker();
-      pickerButton.focus();
-    });
-    pickerList.appendChild(item);
-  });
-  pickerButton.addEventListener("click", () => {
-    pickerList.hidden = !pickerList.hidden;
-    pickerButton.setAttribute("aria-expanded", String(!pickerList.hidden));
-  });
-  pickerButton.addEventListener("keydown", (event) => {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      pickerList.hidden = false;
-      pickerButton.setAttribute("aria-expanded", "true");
-      const selected = [...pickerList.children].findIndex((node) => node.dataset.value === presetSel.value);
-      pickerList.children[Math.max(0, selected)]?.focus();
-    }
-  });
-  pickerList.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") { closePicker(); pickerButton.focus(); }
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const items = [...pickerList.children];
-      items[(items.indexOf(document.activeElement) + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
-    }
-  });
-  document.addEventListener("click", (event) => {
-    if (!event.target.closest(".region-picker")) closePicker();
-  });
-  presetSel.addEventListener("change", updatePicker);
-  new MutationObserver(updatePicker).observe(presetSel, { attributes: true, attributeFilter: ["value"] });
-  updatePicker();
 
   const firstBbox = appConfig.regions[presetSel.value];
   if (firstBbox) currentBbox = [...firstBbox];
