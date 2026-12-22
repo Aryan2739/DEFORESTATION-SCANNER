@@ -23,5 +23,11 @@ export async function onRequestGet({ request, env }) {
     cu: "INR",
   });
 
-  return Response.redirect(`upi://pay?${params.toString()}`, 302);
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: `upi://pay?${params.toString()}`,
+      "Cache-Control": "no-store",
+    },
+  });
 }
