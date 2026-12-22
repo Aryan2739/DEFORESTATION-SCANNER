@@ -126,7 +126,7 @@ function frameSelection(bounds) {
   const layers = !el("map-tools").classList.contains("hidden");
   map.fitBounds(bounds, {
     paddingTopLeft: wide ? [panel.right + 28, layers ? 240 : 144] : [18, 24],
-    paddingBottomRight: wide ? [84, 102] : [48, 36],
+    paddingBottomRight: wide ? [84, 102] : [62, 36],
     animate: false
   });
 }
@@ -180,7 +180,7 @@ function initMap() {
       circlemarker: false,
       rectangle: { shapeOptions: { color: "#ffffff", weight: 2 } },
     },
-    edit: { featureGroup: drawnItems, edit: false, remove: true },
+    edit: false,
   });
   map.addControl(drawControl);
 
@@ -728,6 +728,11 @@ function selectReportPanel(name) {
 function renderResults(r) {
   lastResult = r;
   reportArea = activeArea;
+  if (!sameArea(reportArea)) {
+    currentBbox = [...reportArea.bbox];
+    el("region-preset").value = reportArea.region_name;
+    syncInputsFromBbox();
+  }
   const resultsBand = el("results");
   if (resultsBand) resultsBand.classList.remove("hidden");
   el("results-section").classList.remove("hidden");
@@ -1032,7 +1037,7 @@ function runAnalysis(profileOverride = null) {
   activeArea = payload;
   clearResultMapOverlays();
   setRunningState(true);
-  showStatus("Finding Sentinel-2 scenes for the selected dates…");
+  showStatus("Finding satellite images for the selected years…");
   el("status-box").scrollIntoView({ block: "nearest" });
 
   try {

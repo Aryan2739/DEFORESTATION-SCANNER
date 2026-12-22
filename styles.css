@@ -2779,9 +2779,9 @@ input[type=text], input[type=number], select { min-height: 40px; }
   .journal {gap:55px}
   #sites {grid-template-columns:repeat(2,minmax(0,1fr))}
   .places-head span {display:none}
-  #workspace #map-section {order:-1;display:flex;flex-direction:column;padding-bottom:26px;position:relative}
+  #workspace #map-section {width:100%;min-width:0;order:-1;display:flex;flex-direction:column;padding-bottom:26px;position:relative}
   #workspace :is(.map-head,.map-glass-bar,.sidebar-telemetry,.map-legend-bar) {background:#141414;border:none;box-shadow:none;border-radius:0;max-width:100%;width:100%;padding:8px 4vw}
-  #map {height:clamp(275px,44svh,450px)}
+  #map {height:clamp(275px,44svh,450px);flex:none}
   #scan-panel {margin:-16px auto 0;width:min(100%,560px);padding:20px 5vw;background:#141414}
   #workspace .map-head {flex-wrap:wrap}
   #workspace .map-head small {white-space:nowrap}
@@ -2794,4 +2794,35 @@ input[type=text], input[type=number], select { min-height: 40px; }
 }
 @media print {
   .journey,.journal,.tool-row,#report-note,#library,#verification {display:none!important}
+}
+
+@media screen {
+  #guide,#about {scroll-margin-top:var(--nav-height)}
+  #scan-panel #remember {padding:3px 0}
+  #records article button {margin-block:4px}
+  #scan-panel .local-note {display:flex;align-items:center;justify-content:space-between;gap:4px}
+  #scan-panel .local-note button {font-weight:550}
+  #workspace .map-head {max-width:100%}
+  #workspace .map-head strong {overflow-wrap:anywhere}
+  #workspace #map-tools {font-size:.82rem}
+  #scan-panel #cancel-btn {min-width:76px}
+  #library::backdrop {background:#0009;backdrop-filter:blur(8px)}
+}
+@media screen and (min-width:901px) {
+  #workspace .map-head {max-width:calc(100% - var(--side) - 2 * var(--edge) - 82px)}
+  #workspace .map-head span {flex-wrap:wrap}
+}
+@media screen and (max-width:900px) {
+  #workspace #map-section {align-self:stretch}
+  #workspace .map-head {display:flex;justify-content:space-between}
+  #workspace #map-tools {gap:8px}
+  #workspace .map-legend-bar {justify-content:center}
+  #workspace .sidebar-telemetry {text-align:center}
+}
+@media screen and (max-width:380px) {
+  #scan-panel .tool-row button {font-size:.74rem}
+  .hero-actions {gap:14px}
+}
+@media (prefers-reduced-transparency:reduce) {
+  #workspace #scan-panel,#site-nav,.gallery {background:#121212;backdrop-filter:none}
 }

@@ -34,3 +34,9 @@ To avoid re-downloading identical Sentinel-2 composites across page reloads, `js
 ## Data Not Collected
 
 Deforestation Scanner does not store personal information, field notes, downloaded reports, or scan histories on any project server. Field notes stay strictly in the current browser tab until you export them.
+
+## Saved areas, history and sharing
+
+Saving an area writes coordinates and scan settings to local storage on this browser. History is off by default. Turning it on stores up to 12 recent summaries including area boundaries, dates, settings and estimated loss. Turning it off stops new entries. Remove individual records under My scans or clear site data to remove all entries. Other users of the same browser profile may see them.
+
+Shared links include the area and settings in the URL fragment. They omit notes and report files. Anyone with a link can see the coordinates. Opening a link loads the location on the map, which requests tiles from the basemap service. Running the analysis is a separate action.

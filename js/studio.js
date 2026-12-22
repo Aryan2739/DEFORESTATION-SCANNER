@@ -58,6 +58,7 @@
       if (err.name !== "AbortError") note.textContent = "Copy this link with coordinates and settings " + url;
     }
   }
+  if (navigator.share && matchMedia("(pointer: coarse)").matches) el("share-area").textContent="Share area";
   el("share-area").onclick = () => share(null,el("tool-note"));
   el("share-report").onclick = () => share(reportArea,el("report-note"));
   el("pdf-quick").onclick = () => el("dl-print").click();
@@ -130,7 +131,19 @@
       const open = element("button","Reopen"), remove = element("button","Remove");
       open.onclick = () => { el("library").close(); restore(a); };
       remove.onclick = () => { db.rows.splice(i,1); if (write(db)) list(); };
-      item.append(open,remove);
+      item.append(open);
+      const latest = new Date().getFullYear()-1;
+      if (latest>a[5]) {
+        const update = element("button","Check through "+latest);
+        update.onclick=()=>{
+          const newer = [...a];
+          newer[5] = latest;
+          el("library").close();
+          restore(newer);
+        };
+        item.append(update);
+      }
+      item.append(remove);
       root.append(item);
     });
   }
@@ -143,7 +156,7 @@
       const diff = f.canopy_loss_detected_ha-prev.loss;
       el("report-note").textContent = "Compared with your scan ending in "+prev.a[5]+", this scan flags "+Math.abs(diff).toFixed(1)+" ha "+(diff<0?"less":"more")+". Check both images before drawing conclusions.";
     }
-    if (!db.remember) return;
+    if (!db.remember || !valid(a)) return;
     db.rows.unshift({a,loss:f.canopy_loss_detected_ha,pct:f.percent_canopy_loss_detected,date:new Date().toLocaleDateString()});
     let count = 0;
     db.rows = db.rows.filter(r=>r.saved || ++count<=12);
@@ -211,10 +224,13 @@
   window.addEventListener("ds:scan-state",({detail})=>{
     if (detail.running) {
       el("log").hidden=true;
+      el("log").open=false;
       el("log").querySelector("pre").textContent="";
       el("tool-note").textContent="";
     }
-    el("language").disabled=detail.running;
+    for (const id of ["language","region-preset","place-search","search-btn","timeline","check-acc","history",...fields]) el(id).disabled=detail.running;
+    el("map-section").inert = detail.running;
+    for (const a of document.querySelectorAll("#sites a,#case-scan")) a.inert = detail.running;
     if (hindi) language();
   });
   window.scanProgress=message=>{

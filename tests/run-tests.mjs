@@ -19,7 +19,7 @@ function runSyntaxChecks() {
     "js/worker.js",
     "js/motion/photographs.js",
     "js/motion/interactions.js",
-  "js/studio.js",
+    "js/studio.js",
     "functions/api/hansen.js",
   ];
   for (const rel of files) {
@@ -525,11 +525,11 @@ function runRepoHygieneTests() {
   for (const banned of ["device-mode-banner", "unlock-limits-link", "detectDeviceProfile", "CONSTRAINED_MAX_AREA_KM2"]) {
     assert.ok(!(html + css + appJs + workerJs).includes(banned), `Found removed identifier: ${banned}`);
   }
-  assert.ok(html.includes("styles.css?v=31"));
+  assert.ok(html.includes("styles.css?v=32"));
   assert.ok(html.includes("js/geo.js?v=26"));
   assert.ok(html.includes("js/confidence.js?v=26"));
   assert.ok(html.includes("js/exports.js?v=26"));
-  assert.ok(html.includes("app.js?v=27"));
+  assert.ok(html.includes("app.js?v=28"));
   assert.ok(html.includes("js/motion/photographs.js?v=26"));
   assert.ok(html.includes("js/motion/interactions.js?v=26"));
   assert.ok(appJs.includes("./js/worker.js?v=23"));
@@ -574,6 +574,7 @@ function runRepoHygieneTests() {
   }
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
   assert.equal(new Set(ids).size, ids.length, "IDs must be unique");
+  assert.ok(html.includes("js/studio.js?v=2"));
   const studio = fs.readFileSync(path.join(ROOT, "js/studio.js"), "utf8");
   for (const [, id] of studio.matchAll(/\bel\("([^"]+)"\)/g)) {
     assert.ok(ids.includes(id), "Missing studio control: " + id);

@@ -19,12 +19,12 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml"/>
-  <meta name="theme-color" content="#040709"/>
+  <meta name="theme-color" content="#000000"/>
   <link rel="preload" href="assets/xingu.webp" as="image"/>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=Inter:wght@300..700&amp;display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
-  <link rel="stylesheet" href="styles.css?v=31" />
+  <link rel="stylesheet" href="styles.css?v=32" />
 </head>
 <body>
   <a class="skip" href="#workspace">Skip to scanner</a>
@@ -176,9 +176,9 @@
             </div>
             <div id="status-box" class="status-box hidden" role="status" aria-live="polite"></div>
             <details id="log" hidden><summary>Processing details</summary><pre></pre></details>
-            <div class="tool-row"><button id="save-area">＋ Save area</button><button id="history">My scans</button><button id="share-area">Copy link</button></div>
+            <div class="tool-row"><button id="save-area">＋ Save area</button><button id="history">My scans</button><button title="Share coordinates and scan settings" id="share-area">Copy link</button></div>
             <p id="tool-note" role="status"></p>
-            <p class="local-note">Recent scans stay on this device. <button id="remember" aria-pressed="false">History off</button></p>
+            <p class="local-note">Keep scans on this device <button id="remember" aria-pressed="false">History off</button></p>
             <details class="expander" id="advanced-settings">
               <summary>
                 <span>Expert settings</span>
@@ -552,7 +552,7 @@
       <details><summary>How accurate is the measurement?</summary><p>There is no single accuracy rate. Small clearings can be missed, and clouds can hide change. A Hansen match shows how much of the flagged area appears in a second satellite record. See the verification guide above.</p></details>
       <details><summary>Can I use it for research?</summary><p>Export the mapped boundaries as GeoJSON and keep the report with the dates, settings and data sources. Cite the underlying datasets and describe how you checked your findings.</p></details>
       <details><summary>Where does my data go?</summary><p>The analysis runs in your browser. Searches and imagery requests send location information to external providers. Saved places and recent scan summaries stay on this device. Sharing a link reveals the selected coordinates and settings.</p></details>
-      <details><summary>How do I check for new loss?</summary><p>Save an area, reopen it and move the end year forward when images are available. The scanner checks for additional loss when you run a comparison. It does not monitor in the background.</p></details>
+      <details><summary>How do I check for new loss?</summary><p>Save an area and open My scans. Choose Check through the latest full year, then run the scan. Turn on history to compare with earlier scans. The scanner checks for additional loss when you run a comparison. It does not monitor in the background.</p></details>
       </div>
     </section>
   </main>
@@ -627,7 +627,7 @@
   </dialog>
 
   <!-- Core mapping, charts, and untouched analysis modules -->
-  <dialog id="library" class="info-dialog">
+  <dialog id="library" class="info-dialog" aria-label="My scans">
     <form method="dialog"><button aria-label="Close saved scans">Close ×</button></form>
     <h2>My scans</h2>
     <p>Only on this browser. Reopen settings to run a fresh scan. Select two recent scans to compare them.</p>
@@ -639,8 +639,8 @@
   <script src="js/geo.js?v=26"></script>
   <script src="js/confidence.js?v=26"></script>
   <script src="js/exports.js?v=26"></script>
-  <script src="app.js?v=27"></script>
-  <script src="js/studio.js?v=1"></script>
+  <script src="app.js?v=28"></script>
+  <script src="js/studio.js?v=2"></script>
 
   <script type="module" src="js/motion/photographs.js?v=26"></script>
   <script type="module" src="js/motion/interactions.js?v=26"></script>
