@@ -169,6 +169,10 @@
   }
   window.addEventListener("hashchange",loadLink);
   loadLink();
+  el("choose-area").addEventListener("click", event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    el("place-search").focus({preventScroll:true});
+  });
   const places = [
     ["Rondônia", "Brazil",1], ["East Kalimantan","Indonesia",2], ["Tadoba buffer","India",3], ["Congo Basin","DR Congo",4]
   ];
@@ -230,7 +234,7 @@
     }
     for (const id of ["language","region-preset","place-search","search-btn","timeline","check-acc","history",...fields]) el(id).disabled=detail.running;
     el("map-section").inert = detail.running;
-    for (const a of document.querySelectorAll("#sites a,#case-scan")) a.inert = detail.running;
+    for (const a of document.querySelectorAll("#sites a,#case-scan,#choose-area")) a.inert = detail.running;
     if (hindi) language();
   });
   window.scanProgress=message=>{

@@ -525,7 +525,7 @@ function runRepoHygieneTests() {
   for (const banned of ["device-mode-banner", "unlock-limits-link", "detectDeviceProfile", "CONSTRAINED_MAX_AREA_KM2"]) {
     assert.ok(!(html + css + appJs + workerJs).includes(banned), `Found removed identifier: ${banned}`);
   }
-  assert.ok(html.includes("styles.css?v=7038"));
+  assert.ok(html.includes("styles.css?v=7039"));
   assert.ok(html.includes("js/geo.js?v=26"));
   assert.ok(html.includes("js/confidence.js?v=26"));
   assert.ok(html.includes("js/exports.js?v=26"));
@@ -574,7 +574,10 @@ function runRepoHygieneTests() {
   }
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
   assert.equal(new Set(ids).size, ids.length, "IDs must be unique");
-  assert.ok(html.includes("js/studio.js?v=2"));
+  assert.ok(html.includes("js/studio.js?v=3"));
+  assert.ok(html.includes('id="choose-area" href="#place-search"'));
+  assert.ok(html.indexOf('id="choose-area"') < html.indexOf('id="sites"'));
+  assert.ok(html.includes("Or try an example location") && !html.includes("Try a forest with real satellite data"));
   const studio = fs.readFileSync(path.join(ROOT, "js/studio.js"), "utf8");
   for (const [, id] of studio.matchAll(/\bel\("([^"]+)"\)/g)) {
     assert.ok(ids.includes(id), "Missing studio control: " + id);

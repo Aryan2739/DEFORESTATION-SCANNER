@@ -2667,7 +2667,14 @@ input[type=text], input[type=number], select { min-height: 40px; }
   .steps h3,.places-head h3 {font-size:clamp(1.35rem,2vw,2.1rem);letter-spacing:-.04em;font-weight:450;margin:20px 0 10px;line-height:1.25}
   .journey p,.journal p {line-height:1.65;color:#bcbcbc;margin:0 0 20px}
   .places-head,.studio-head,.tool-row {display:flex;align-items:center;justify-content:space-between;gap:10px}
-  .places-head {margin:54px 0 24px;align-items:baseline}
+  .places-head {margin:54px 0 32px;padding-top:36px;border-top:1px solid #ffffff30;gap:24px;flex-wrap:wrap}
+  .places-head h3 {margin:0 0 10px}
+  .journey .places-head p {margin:0;max-width:62ch;text-wrap:pretty}
+  #choose-area {display:inline-flex;align-items:center;gap:10px;background:#f1fcfa;color:#06110f;border-radius:40px;padding:15px 23px;font-size:.95rem;font-weight:600;text-decoration:none}
+  #choose-area:hover {background:#bdeee8}
+  #examples-title {font-size:1rem;font-weight:500;letter-spacing:-.015em;color:#d1dada;margin:0 0 15px}
+  #place-search {scroll-margin-top:clamp(150px,27svh,260px)}
+  #place-search:focus {outline:2px solid var(--frost);outline-offset:3px}
   #sites {grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
   #sites a {position:relative;display:flex;isolation:isolate;flex-direction:column;justify-content:end;min-height:clamp(185px,18vw,310px);padding:clamp(14px,1.75vw,32px);background:#181818;overflow:hidden;color:white;border-radius:20px;text-decoration:none}
   #sites a::after,#sites img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;transition:transform .7s ease}

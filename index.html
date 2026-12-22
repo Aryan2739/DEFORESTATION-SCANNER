@@ -24,7 +24,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..700&amp;display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
-  <link rel="stylesheet" href="styles.css?v=7038" />
+  <link rel="stylesheet" href="styles.css?v=7039" />
 </head>
 <body>
   <a class="skip" href="#workspace">Skip to scanner</a>
@@ -115,9 +115,19 @@
         <article><div class="tilt-stage"><div class="step-photo" aria-hidden="true"><img loading="lazy" alt="" src="https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-001.png"></div></div><small>03 / Inspect</small><h3>Follow the changes</h3><p>Inspect the highlighted patches against the original images. Download a report or share the scan settings for a second opinion.</p></article>
       </div>
       <p class="credit">Hasdeo Arand · PlanetScope imagery from the <a href="#case-study">2016 and 2025 comparison</a></p>
-      <div class="places-head"><h3>Try a forest with real satellite data</h3><span>2017 — 2024</span></div>
-      <div id="sites"></div>
-      <p class="credit">Location previews © Esri World Imagery · Open a location to compare Sentinel-2 images.</p>
+      <div class="places-head">
+        <div>
+          <h3>Where would you like to scan?</h3>
+          <p>Search by place name or coordinates, or draw an area on the map. You choose the years to compare.</p>
+        </div>
+        <a id="choose-area" href="#place-search">
+          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5" stroke-linecap="round"/></svg>
+          Choose your own area
+        </a>
+      </div>
+      <h4 id="examples-title">Or try an example location</h4>
+      <div id="sites" role="group" aria-labelledby="examples-title"></div>
+      <p class="credit">Location previews © Esri World Imagery</p>
     </section>
     <!-- 4. SCANNER WORKSPACE -->
     <section class="workspace-section" id="workspace">
@@ -578,7 +588,7 @@
   <script src="js/confidence.js?v=26"></script>
   <script src="js/exports.js?v=26"></script>
   <script src="app.js?v=7038"></script>
-  <script src="js/studio.js?v=2"></script>
+  <script src="js/studio.js?v=3"></script>
 
   <script type="module" src="js/motion/photographs.js?v=7036"></script>
   <script type="module" src="js/motion/interactions.js?v=7038"></script>
