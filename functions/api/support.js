@@ -23,10 +23,28 @@ export async function onRequestGet({ request, env }) {
     cu: "INR",
   });
 
+  const upiUrl = `upi://pay?${params.toString()}`;
+
+  if (url.searchParams.get("qr") === "1") {
+    const qrRes = await fetch(
+      `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=${encodeURIComponent(upiUrl)}`
+    );
+    if (!qrRes.ok) {
+      return new Response("Could not generate QR", { status: 502 });
+    }
+    return new Response(qrRes.body, {
+      status: 200,
+      headers: {
+        "Content-Type": "image/png",
+        "Cache-Control": "no-store",
+      },
+    });
+  }
+
   return new Response(null, {
     status: 302,
     headers: {
-      Location: `upi://pay?${params.toString()}`,
+      Location: upiUrl,
       "Cache-Control": "no-store",
     },
   });

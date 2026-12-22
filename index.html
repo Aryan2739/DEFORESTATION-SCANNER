@@ -549,6 +549,23 @@
         <a href="/api/support?am=200" aria-label="Pay ₹200 via UPI">₹200<span aria-hidden="true">↗</span></a>
         <a href="/api/support?am=300" aria-label="Pay ₹300 via UPI">₹300<span aria-hidden="true">↗</span></a>
       </div>
+      <div id="support-qr-box" hidden style="text-align:center;margin:0 0 16px;">
+        <img id="support-qr-img" alt="UPI QR code" width="180" height="180" style="border-radius:10px;background:#fff;padding:6px;">
+        <p style="margin:8px 0 0;font-size:.82rem;color:#c6c0b6;">Scan with any UPI app on your phone</p>
+      </div>
+      <script>
+        if (!window.matchMedia('(pointer: coarse)').matches) {
+          document.querySelectorAll('#support-note .tip-amounts a').forEach(a => {
+            a.addEventListener('click', e => {
+              e.preventDefault();
+              const img = document.getElementById('support-qr-img');
+              const box = document.getElementById('support-qr-box');
+              img.src = a.getAttribute('href') + '&qr=1';
+              box.hidden = false;
+            });
+          });
+        }
+      </script>
       <p class="support-footer">Review the amount and recipient in your UPI app before paying.</p>
     </div>
     <div class="section-shell footer-grid">
