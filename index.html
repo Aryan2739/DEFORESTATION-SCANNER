@@ -24,7 +24,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..700&amp;display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
-  <link rel="stylesheet" href="styles.css?v=7041" />
+  <link rel="stylesheet" href="styles.css?v=7042" />
 </head>
 <body>
   <a class="skip" href="#workspace">Skip to scanner</a>
@@ -538,9 +538,17 @@
     </div>
     <div id="support-note" popover role="dialog" aria-labelledby="support-title">
       <button type="button" popovertarget="support-note" popovertargetaction="hide" aria-label="Close">×</button>
-      <h3 id="support-title">Thanks for the support!</h3>
-      <p>Tips aren’t set up yet. If the scanner helped you, a star on GitHub helps others find it.</p>
-      <a href="https://github.com/Aryan2739/DEFORESTATION-SCANNER" target="_blank" rel="noopener noreferrer">View the project on GitHub ↗</a>
+      <p class="support-kicker"><span aria-hidden="true">✦</span> Cheers to cleaner data.</p>
+      <h3 id="support-title">Buy me a Coke</h3>
+      <p class="support-intro">If the scanner helped you, fuel the next update with an optional tip. Scanning stays free.</p>
+      <figure class="support-payment">
+        <img class="support-qr" src="assets/support-qr.png" alt="Scan Aryan Gupta’s UPI payment QR code" width="787" height="787" loading="lazy" decoding="async"/>
+        <figcaption>Scan with any UPI app <span>Pay to Aryan Gupta</span></figcaption>
+      </figure>
+      <div class="support-upi"><span id="support-upi-id">7666817066@fam</span><button type="button" id="copy-support-upi" aria-label="Copy UPI ID">Copy</button></div>
+      <p class="support-status" id="support-status" role="status"></p>
+      <a class="support-pay" href="upi://pay?pa=7666817066%40fam&amp;pn=Aryan%20Gupta&amp;tn=Deforestation%20Scanner%20support">Open UPI app <span aria-hidden="true">↗</span></a>
+      <p class="support-footer">No fixed amount. Verify the recipient in your UPI app before paying.</p>
     </div>
     <div class="section-shell footer-grid">
       <div>
@@ -630,7 +638,7 @@
   <script src="js/studio.js?v=3"></script>
 
   <script type="module" src="js/motion/photographs.js?v=7036"></script>
-  <script type="module" src="js/motion/interactions.js?v=7038"></script>
+  <script type="module" src="js/motion/interactions.js?v=7042"></script>
 
   <!-- Cloudflare Web Analytics -->
   <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "23c05d76c97e4675bec8ac857183a3b4"}'></script>

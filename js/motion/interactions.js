@@ -167,3 +167,24 @@ for (const stage of document.querySelectorAll(".tilt-stage")) {
   tiltAllowed.addEventListener("change", settle);
   window.addEventListener("blur", settle);
 }
+
+// Donation controls: copy only the displayed recipient; payments stay in the visitor’s UPI app.
+const copySupportUPI = document.getElementById("copy-support-upi");
+const supportUPI = document.getElementById("support-upi-id");
+const supportStatus = document.getElementById("support-status");
+if (copySupportUPI && supportUPI && supportStatus) {
+  copySupportUPI.addEventListener("click", async () => {
+    const recipient = supportUPI.textContent.trim();
+    try {
+      await navigator.clipboard.writeText(recipient);
+      supportStatus.textContent = "UPI ID copied.";
+    } catch {
+      const range = document.createRange();
+      range.selectNodeContents(supportUPI);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      supportStatus.textContent = "UPI ID selected. Copy it manually.";
+    }
+  });
+}
