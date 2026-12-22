@@ -24,6 +24,20 @@ const rad = Math.PI / 180;
 const coordinate = (n, directions) => Math.abs(n).toFixed(2) + "° " + directions[n < 0 ? 1 : 0];
 const pad = n => String(n).padStart(2, "0");
 
+const list = document.getElementById("region-list");
+const choices = regions.map(({ label }, index) => {
+  const button = document.createElement("button");
+  const number = document.createElement("small");
+  number.setAttribute("aria-hidden", "true");
+  number.textContent = pad(index + 1);
+  button.type = "button";
+  button.append(number, label);
+  button.addEventListener("click", () => selectRegion(index));
+  list.append(button);
+  return button;
+});
+document.getElementById("open-region").addEventListener("click", () => openRegion(regions[selected]));
+
 function openRegion(region) {
   picked = false;
   preset.value = region.name;
@@ -51,6 +65,7 @@ function draw() {
 function selectRegion(index, userPicked = true) {
   picked = userPicked;
   selected = (index + regions.length) % regions.length;
+  choices.forEach((button, i) => button.setAttribute("aria-pressed", String(i === selected)));
   const { label, lat, lon } = regions[selected];
   const coords = coordinate(lat, "NS") + "  " + coordinate(lon, "EW");
   document.getElementById("place").textContent = label;
@@ -205,4 +220,10 @@ canvas.addEventListener("webglcontextlost", ev => {
 });
 canvas.addEventListener("webglcontextrestored", () => initGlobe().catch(console.warn));
 new ResizeObserver(resize).observe(canvas);
-initGlobe().catch(console.warn);
+// Let the opening photo finish before loading the map textures.
+const nearby = new IntersectionObserver(entries => {
+  if (!entries[0].isIntersecting) return;
+  nearby.disconnect();
+  initGlobe().catch(console.warn);
+}, { rootMargin: "720px 0px" });
+nearby.observe(planet);

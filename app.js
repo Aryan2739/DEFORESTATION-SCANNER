@@ -1006,7 +1006,7 @@ function runAnalysis(profileOverride = null) {
     return;
   }
 
-  activeArea = { bbox: payload.bbox, name: payload.region_name };
+  activeArea = payload;
   clearResultMapOverlays();
   setRunningState(true);
   showStatus("Finding Sentinel-2 scenes for the selected dates…");
@@ -1155,7 +1155,15 @@ function init() {
       if (btn.dataset.tab === "map" && map) {
         if (reportArea && !sameArea(reportArea)) {
           currentBbox = [...reportArea.bbox];
-          el("region-preset").value = reportArea.name;
+          el("region-preset").value = reportArea.region_name;
+          // Restore the scan's settings with its footprint and overlays.
+          for (const id of ["y1", "y2", "m1", "m2", "res", "max-cloud", "forest-thresh", "min-drop", "biomass"]) {
+            el(id).value = String(reportArea[id.replace("-", "_")]);
+            el(id).dispatchEvent(new Event("input"));
+          }
+          el("timeline").checked = reportArea.timeline;
+          el("check-acc").checked = reportArea.check_acc;
+          updateMonthLabel();
           el("place-search").value = "";
           el("place-search-msg").textContent = "Showing the area from your last scan.";
           syncInputsFromBbox();

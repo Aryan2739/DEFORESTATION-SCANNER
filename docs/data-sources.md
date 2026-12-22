@@ -20,6 +20,13 @@ Deforestation Scanner combines open Earth observation archives, a lightweight re
   - Layer used: `lossyear` (annual Landsat 30 m forest loss year encoded as `1..25` for `2001..2025`).
   - License / attribution: Creative Commons Attribution 4.0 International (CC BY 4.0). Source portal: `https://glad.earthengine.app/view/global-forest-change`.
 
+## Photography
+
+- [Earth at night](https://unsplash.com/photos/photo-of-outer-space-Q1p7bh3SHj8) by NASA, via Unsplash. The site serves a 2400 px WebP copy of the [archived JPEG](https://github.com/karcagigergo/geocoding/blob/9cc0c5ba6eee13f4ec1ad77a26e62326e4f7d4a4/app/assets/images/nasa.jpg).
+- [ISS041-E-67634](https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?mission=ISS041&roll=E&frame=67634) courtesy of the Earth Science and Remote Sensing Unit, NASA Johnson Space Center. Located via [John Williams on Pinterest](https://in.pinterest.com/pin/309974386827464694/). The WebP copy comes from NASA's original 4256 px photograph.
+- [River through the forest in West Kalimantan, Indonesia](https://unsplash.com/photos/a-river-running-through-a-lush-green-forest-ktDAOnHHMuw) by [Yosafat Gusti](https://unsplash.com/@yosafgusti), via [Unsplash](https://unsplash.com/license).
+- These photographs provide visual context. The canopy loss analysis uses the Sentinel-2 data described above.
+
 ## Globe and Case Study Imagery
 
 The region selector illustrates location only. Its textures are separate from the imagery used in a scan.
@@ -46,4 +53,4 @@ The region selector illustrates location only. Its textures are separate from th
 - `geotiff@3.0.5` (via jsDelivr CDN) for HTTP Range GeoTIFF reads inside the Web Worker.
 - `leaflet@1.9.4` and `leaflet-draw@1.0.4` (via unpkg CDN) for AOI drawing and interactive raster overlays.
 - `chart.js@4.4.4` (via jsDelivr CDN) for Annual Progression plots.
-- `Inter`, `Instrument Serif` and `IBM Plex Mono` (via Google Fonts).
+- `Inter` and `IBM Plex Mono` (via Google Fonts).

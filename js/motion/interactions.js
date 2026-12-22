@@ -47,7 +47,9 @@ function split(percent) {
   handle.setAttribute("aria-valuetext", Math.round(value) + "% of the 2016 image visible");
 }
 
+let touched = false;
 function scrub(ev) {
+  touched = true;
   const rect = frame.getBoundingClientRect();
   split(100 * (ev.clientX - rect.left) / rect.width);
 }
@@ -66,6 +68,7 @@ handle.addEventListener("keydown", ev => {
     ArrowUp: value + by, ArrowDown: value - by };
   if (Object.hasOwn(next, ev.key)) {
     ev.preventDefault();
+    touched = true;
     split(next[ev.key]);
   }
 });
@@ -82,6 +85,26 @@ for (const image of frame.querySelectorAll("img")) {
 }
 
 if ("IntersectionObserver" in window) {
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  // One pass demonstrates the divider, always yielding to input.
+  const sample = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    sample.disconnect();
+    if (motion.matches || touched || ![...frame.querySelectorAll("img")].every(img => img.naturalWidth)) return;
+    const start = performance.now();
+    const area = document.getElementById("case-area");
+    const hectares = Number(area.textContent.replaceAll(",", ""));
+    function intro(now) {
+      const t = motion.matches ? 1 : Math.min(1, (now - start) / 1800);
+      const angle = Math.PI * t;
+      if (!touched) split(50 + Math.sin(2 * angle) * Math.sin(angle) * 35);
+      area.textContent = Math.round(hectares * (1 - (1 - t) ** 3)).toLocaleString("en-US");
+      if (t < 1) requestAnimationFrame(intro);
+    }
+    requestAnimationFrame(intro);
+  }, { threshold: .45 });
+  sample.observe(frame);
+
   const reveal = new IntersectionObserver(entries => {
     for (const entry of entries) {
       if (!entry.isIntersecting) continue;
@@ -89,6 +112,6 @@ if ("IntersectionObserver" in window) {
       reveal.unobserve(entry.target);
     }
   }, { threshold: .1 });
-  document.querySelectorAll(".capabilities-grid li, .case-copy, .trust-card, .results-head-screen")
+  document.querySelectorAll(".capabilities-grid li, .canopy, .locator-copy, .planet, .case-copy, .trust-card, .results-head-screen")
     .forEach(node => reveal.observe(node));
 }
