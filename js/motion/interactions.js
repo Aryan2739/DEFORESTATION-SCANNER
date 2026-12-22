@@ -174,3 +174,37 @@ if ("IntersectionObserver" in window) {
   }, {threshold:.4});
   document.querySelectorAll(".metric-card .metric-val").forEach(node => readings.observe(node));
 }
+
+// Measure the stationary wrapper so the moving image cannot jitter its own hit area.
+const tiltAllowed = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
+for (const stage of document.querySelectorAll(".tilt-stage")) {
+  let frameId = 0;
+  let x, y;
+  function tilt() {
+    frameId = 0;
+    const bounds = stage.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+    const u = (x - bounds.left) / bounds.width;
+    const v = (y - bounds.top) / bounds.height;
+    stage.style.setProperty("--pitch", (0.5-v)*18 + "deg");
+    stage.style.setProperty("--yaw", (u-0.5)*15 + "deg");
+    stage.style.setProperty("--hot-x", u*100 + "%");
+    stage.style.setProperty("--hot-y", v*100 + "%");
+    stage.classList.add("is-tilting");
+  }
+  function settle() {
+    cancelAnimationFrame(frameId);
+    frameId = 0;
+    stage.classList.remove("is-tilting");
+  }
+  stage.addEventListener("pointermove", event => {
+    if (!tiltAllowed.matches || event.pointerType !== "mouse") return;
+    x = event.clientX;
+    y = event.clientY;
+    if (!frameId) frameId = requestAnimationFrame(tilt);
+  }, {passive:true});
+  stage.addEventListener("pointerleave", settle);
+  stage.addEventListener("pointercancel", settle);
+  tiltAllowed.addEventListener("change", settle);
+  window.addEventListener("blur", settle);
+}

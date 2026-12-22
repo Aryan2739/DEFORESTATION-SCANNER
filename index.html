@@ -24,7 +24,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=Inter:wght@300..700&amp;display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
-  <link rel="stylesheet" href="styles.css?v=7035" />
+  <link rel="stylesheet" href="styles.css?v=7036" />
 </head>
 <body>
   <a class="skip" href="#workspace">Skip to scanner</a>
@@ -56,7 +56,7 @@
           data-title="Fishbone clearings, Brazil" data-credit="Landsat 7 · NASA" data-source="https://science.nasa.gov/earth/earth-observatory/northern-bolivia-border-3801/"/>
         <img class="scene" src="assets/expedition.webp" fetchpriority="low" decoding="async" alt=""
           data-title="Earth at night" data-credit="NASA · ISS Expedition 41" data-source="https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?mission=ISS041&amp;roll=E&amp;frame=67634"/>
-        <img class="scene" src="https://assets.science.nasa.gov/dynamicimage/assets/science/esd/eo/images/imagerecords/150000/150257/boliviaradial_oli_2022234_lrg.jpg?fit=clip&amp;w=2000" fetchpriority="low" decoding="async" alt=""
+        <img class="scene bolivia" src="https://assets.science.nasa.gov/dynamicimage/assets/science/esd/eo/images/imagerecords/150000/150257/boliviaradial_oli_2022234_lrg.jpg?fit=clip&amp;w=2000" fetchpriority="low" decoding="async" alt=""
           data-title="Radial clearing, Bolivia" data-credit="Landsat 8 · NASA" data-source="https://science.nasa.gov/earth/earth-observatory/patterns-of-forest-change-in-bolivia-150257/"/>
       </div>
     <section class="hero-section" id="hero" aria-labelledby="hero-title">
@@ -128,9 +128,9 @@
       <div class="eyebrow">How it works</div>
       <h2 class="section-title">From a place to a pattern.</h2>
       <div class="steps">
-        <article><div class="step-photo" aria-hidden="true"><img loading="lazy" alt="" src="https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-000.png"></div><small>01 / Locate</small><h3>Find your forest</h3><p>Search for a village, enter coordinates or draw a rectangle around the trees you want to check.</p></article>
-        <article><div class="step-photo" aria-hidden="true"><img loading="lazy" alt="" src="https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-000.png"><img loading="lazy" alt="" src="https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-001.png"></div><small>02 / Compare</small><h3>Choose two years</h3><p>We compare the same months in both years and filter out clouds and shadows. Add a timeline to see the years in between.</p></article>
-        <article><div class="step-photo" aria-hidden="true"><img loading="lazy" alt="" src="https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-001.png"></div><small>03 / Inspect</small><h3>Follow the changes</h3><p>Inspect the highlighted patches against the original images. Download a report or share the scan settings for a second opinion.</p></article>
+        <article><div class="tilt-stage"><div class="step-photo" aria-hidden="true"><img loading="lazy" alt="" src="https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-000.png"></div></div><small>01 / Locate</small><h3>Find your forest</h3><p>Search for a village, enter coordinates or draw a rectangle around the trees you want to check.</p></article>
+        <article><div class="tilt-stage"><div class="step-photo" aria-hidden="true"><img loading="lazy" alt="" src="https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-000.png"><img loading="lazy" alt="" src="https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-001.png"></div></div><small>02 / Compare</small><h3>Choose two years</h3><p>We compare the same months in both years and filter out clouds and shadows. Add a timeline to see the years in between.</p></article>
+        <article><div class="tilt-stage"><div class="step-photo" aria-hidden="true"><img loading="lazy" alt="" src="https://storage.googleapis.com/planet-t2/hasdeo-arand-adani-coal-mines-YlY_kqCNg/frame-001.png"></div></div><small>03 / Inspect</small><h3>Follow the changes</h3><p>Inspect the highlighted patches against the original images. Download a report or share the scan settings for a second opinion.</p></article>
       </div>
       <p class="credit">Hasdeo Arand · PlanetScope imagery from the <a href="#case-study">2016 and 2025 comparison</a></p>
       <div class="places-head"><h3>Try a forest with real satellite data</h3><span>2017 — 2024</span></div>
@@ -660,8 +660,8 @@
   <script src="app.js?v=28"></script>
   <script src="js/studio.js?v=2"></script>
 
-  <script type="module" src="js/motion/photographs.js?v=7035"></script>
-  <script type="module" src="js/motion/interactions.js?v=7034"></script>
+  <script type="module" src="js/motion/photographs.js?v=7036"></script>
+  <script type="module" src="js/motion/interactions.js?v=7036"></script>
 
   <!-- Cloudflare Web Analytics -->
   <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "23c05d76c97e4675bec8ac857183a3b4"}'></script>

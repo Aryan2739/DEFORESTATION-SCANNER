@@ -2884,7 +2884,7 @@ input[type=text], input[type=number], select { min-height: 40px; }
   .feature-story .scene:first-child {object-position:60% 28%;filter:brightness(.88)}
   /* The Bolivia Landsat frame has empty wedges at left and upper right.
      Keep them outside the viewport even when the pan animation is off. */
-  .feature-story .scene:last-child {
+  .feature-story .scene.bolivia {
     inset:-12% auto auto -19%;
     width:124%;
     max-width:none;
@@ -2934,15 +2934,6 @@ input[type=text], input[type=number], select { min-height: 40px; }
   #report-caution svg {display:none}
 }
 
-/* Optical layer lives over the shade, beneath all content and hit targets. */
-.water-lens {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 1;
-  pointer-events: none;
-  filter: saturate(1.13) contrast(1.06) brightness(1.09);
-}
 .step-photo {
   position: relative;
   aspect-ratio: 2.4;
@@ -3000,7 +2991,7 @@ input[type=text], input[type=number], select { min-height: 40px; }
   .steps .in-view img {
     animation:approach-photo 1.35s cubic-bezier(.2,.72,.22,1) var(--beat,0ms) backwards;
   }
-  .steps .in-view > :not(.step-photo), .case-copy.revealed > * {
+  .steps .in-view > :not(.tilt-stage), .case-copy.revealed > * {
     animation:arrive .68s cubic-bezier(.2,.72,.22,1) var(--beat,0ms) backwards;
   }
   .case-copy.revealed {animation:none}
@@ -3039,9 +3030,7 @@ input[type=text], input[type=number], select { min-height: 40px; }
     #site-nav .nav-links a:is(:hover,:focus-visible)::before {opacity:1;transform:none}
   }
 }
-@media print, (prefers-reduced-motion:reduce), (hover:none) {
-  .water-lens {display:none}
-}
+
 
 .metric-card .roll {display:none}
 @media screen and (prefers-reduced-motion:no-preference) {
@@ -3052,11 +3041,14 @@ input[type=text], input[type=number], select { min-height: 40px; }
 }
 
 @media screen {
+  #about.journal {position:relative;z-index:1;padding-bottom:0}
   .site-footer.forest-end {
+    --sky-overlap:clamp(108px,12vw,200px);
+    margin-top:calc(-1 * var(--sky-overlap));
     position:relative;
     isolation:isolate;
     overflow:clip;
-    padding:0;
+    padding:var(--sky-overlap) 0 0;
     color:#fff;
     background:#070e0d;
   }
@@ -3067,11 +3059,11 @@ input[type=text], input[type=number], select { min-height: 40px; }
     height:100%;
     pointer-events:none;
   }
-  .forest-view {z-index:-2;object-fit:cover;object-position:50% 54%}
+  .forest-view {z-index:-2;object-fit:cover;object-position:50% 16%}
   .forest-end::before {
     content:"";
     z-index:-1;
-    background:linear-gradient(180deg,#050505 0%,#05050540 23%,transparent 42%,#020908c9 69%,#030706f7 100%),
+    background:linear-gradient(180deg,#050505 0%,#050505af 13%,#05050532 26%,transparent 42%,#020908c9 69%,#030706f7 100%),
       linear-gradient(90deg,#03100fcc,transparent 78%);
   }
   .forest-invite {padding-block:clamp(105px,11vw,210px) clamp(120px,13vw,260px)}
@@ -3121,8 +3113,9 @@ input[type=text], input[type=number], select { min-height: 40px; }
   .forest-action:hover,.forest-base a:last-child:hover {text-decoration:none}
 }
 @media screen and (max-width:760px) {
-  .forest-end::before {background:linear-gradient(#050505,#020d0c44 22%,#02080755 31%,#020807e8 46%,#020706 86%)}
-  .forest-view {height:62%;object-position:56% 50%}
+  .site-footer.forest-end {--sky-overlap:96px}
+  .forest-end::before {background:linear-gradient(#050505,#050505bb 10%,#020d0c44 22%,#02080755 31%,#020807e8 46%,#020706 86%)}
+  .forest-view {height:64%;object-position:56% 20%;mask-image:linear-gradient(black 75%,transparent)}
   .forest-invite h2 {font-size:16vw;margin:22px 0 28px}
   .forest-invite {padding-block:92px 130px}
   .forest-index {font-size:.6rem}
@@ -3140,6 +3133,26 @@ input[type=text], input[type=number], select { min-height: 40px; }
       animation-timeline:--closing;
       animation-range:entry 0% entry 100%;
     }
-    @keyframes forest-drift {from {transform:translateY(-5%) scale(1.13)} to {transform:none}}
+    @keyframes forest-drift {from {transform:translateY(-1.5%) scale(1.04)} to {transform:none}}
   }
+}
+
+@media screen and (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+  .tilt-stage {perspective:900px}
+  .tilt-stage .step-photo {
+    pointer-events:none;
+    transition:transform .58s cubic-bezier(.17,.84,.23,1),box-shadow .5s;
+  }
+  .tilt-stage.is-tilting .step-photo {
+    transform:rotateX(var(--pitch)) rotateY(var(--yaw)) translateZ(22px);
+    transition-duration:.16s,.35s;
+    box-shadow:0 16px 30px #0009;
+  }
+  .tilt-stage .step-photo::after {
+    background:radial-gradient(ellipse at var(--hot-x,50%) var(--hot-y,50%),#efffff40,transparent 67%);
+    box-shadow:inset 0 0 0 1px #ffffff52;
+    transition:opacity .32s;
+    opacity:0;
+  }
+  .tilt-stage.is-tilting .step-photo::after {opacity:1}
 }
