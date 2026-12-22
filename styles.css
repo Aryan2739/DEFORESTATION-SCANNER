@@ -2882,7 +2882,15 @@ input[type=text], input[type=number], select { min-height: 40px; }
   .feature-story .photographs::after {content:"";position:absolute;inset:0;background:linear-gradient(90deg,#01070ba8,transparent 80%),linear-gradient(#030a106b,transparent 42%,#01060984)}
   .feature-story #hero::before {content:none}
   .feature-story .scene:first-child {object-position:60% 28%;filter:brightness(.88)}
-  .feature-story .scene:last-child {object-position:50% 48%}
+  /* The Bolivia Landsat frame has empty wedges at left and upper right.
+     Keep them outside the viewport even when the pan animation is off. */
+  .feature-story .scene:last-child {
+    inset:-12% auto auto -19%;
+    width:124%;
+    max-width:none;
+    height:124%;
+    object-position:50% 48%;
+  }
   .feature-story #case-study {background:linear-gradient(transparent,#04141994 26%,#071419b0 75%,#050505)}
   #hero .gallery {
     display:grid;grid-template-columns:minmax(154px,1fr) repeat(3,42px);grid-template-rows:auto 2px;
