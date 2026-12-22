@@ -1,7 +1,6 @@
 const nav = document.getElementById("site-nav");
 const toggle = nav.querySelector(".menu-toggle");
 const links = [...nav.querySelectorAll(".nav-links a")];
-const sections = links.map(link => document.querySelector(link.hash));
 
 function menu(open) {
   toggle.setAttribute("aria-expanded", String(open));
@@ -25,7 +24,10 @@ matchMedia("(max-width: 900px)").addEventListener("change", () => menu(false));
 
 function updateNav() {
   nav.classList.toggle("scrolled", window.scrollY > 12);
-  const active = sections.findIndex(section => {
+  const active = links.findIndex(link => {
+    if (link.classList.contains("hidden") || !link.hash) return false;
+    const section = document.querySelector(link.hash);
+    if (!section || section.classList.contains("hidden")) return false;
     const { top, bottom } = section.getBoundingClientRect();
     return top <= innerHeight * .35 && bottom > innerHeight * .35;
   });
@@ -112,6 +114,6 @@ if ("IntersectionObserver" in window) {
       reveal.unobserve(entry.target);
     }
   }, { threshold: .1 });
-  document.querySelectorAll(".capabilities-grid li, .canopy, .locator-copy, .planet, .case-copy, .trust-card, .results-head-screen")
+  document.querySelectorAll(".case-copy, .verify-card, .verify-panel, .results-head-screen")
     .forEach(node => reveal.observe(node));
 }

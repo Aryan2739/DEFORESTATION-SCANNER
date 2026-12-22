@@ -154,21 +154,17 @@ section[id] {
 @media screen {
   .site-nav,
   .gallery,
-  .guide-copy,
-  .locator-copy,
-  .regions,
-  .beacon-label,
+  .verify-card,
+  .verify-panel,
   .case-copy,
   .workspace-sidebar,
   .workspace-map-stage,
-  .sample-preview-card,
   #results-section .key-findings-card,
   #results-section .metric-card,
   #results-section .confidence-card,
   #results-section .tab-panel,
   #results-section .export-panel,
   #results-section #technical-details,
-  .trust-card,
   .footer-grid,
   .info-dialog {
     background: var(--glass-shine), var(--glass-tint);
@@ -179,9 +175,9 @@ section[id] {
   }
 
   /* Nested cards inside already-blurred surfaces stay razor-sharp without double blur */
-  .sample-preview-card :is(.key-findings-card, .metric-card, .confidence-card),
   #results-section .expander,
-  .trust-card .eyebrow,
+  .verify-panel .eyebrow,
+  .verify-exports-row span,
   .case-stat {
     background: var(--glass-inner);
     border: var(--glass-edge-soft);
@@ -670,15 +666,150 @@ a, button, summary, input, select { -webkit-tap-highlight-color: transparent; }
   font-size: 0.8rem;
 }
 
-/* SECTION 02: HOW IT WORKS (SEAMLESS OVER CONTINUOUS ORBITAL BACKDROP) */
-#capabilities {
+/* SECTION 03: HOW VERIFICATION WORKS (SEAMLESS FROSTED GLASS) */
+#verification {
   background: transparent;
   --text-secondary: #e0eaef;
   --text-muted: #c6d7dc;
   --border-strong: #ecffff33;
 }
 
-/* SECTION 03: HASDEO ARAND CASE STUDY */
+.verify-block {
+  margin-bottom: 28px;
+}
+
+.verify-heading {
+  font-family: var(--font-display);
+  font-size: 1.08rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  margin: 0 0 14px;
+  color: var(--text);
+}
+
+.verify-terms-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.verify-card {
+  padding: 18px;
+  border-radius: 18px;
+  transition: border-color 0.25s ease, transform 0.25s ease;
+}
+
+.verify-card:hover {
+  border-color: rgba(155, 232, 244, 0.52);
+  transform: translateY(-2px);
+}
+
+.verify-card h4 {
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 550;
+  letter-spacing: -0.015em;
+  margin: 0 0 6px;
+  color: var(--botanical);
+}
+
+.verify-card p {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.52;
+  color: var(--text-secondary);
+}
+
+.verify-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.verify-panel {
+  padding: clamp(22px, 2.5vw, 32px);
+  border-radius: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.verify-panel .eyebrow {
+  display: inline-block;
+  width: fit-content;
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 0.66rem;
+}
+
+.verify-panel h3 {
+  font-family: var(--font-display);
+  font-size: clamp(1.2rem, 1.8vw, 1.5rem);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  margin: 0;
+  color: var(--text);
+}
+
+.verify-panel p {
+  margin: 0;
+  font-size: 0.93rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.verify-note {
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 0.84rem !important;
+  color: var(--text-muted) !important;
+}
+
+.verify-benchmark-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 8px;
+  font-size: 0.91rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.verify-benchmark-list strong {
+  color: var(--text);
+}
+
+.verify-export-line {
+  font-size: 0.86rem !important;
+  color: var(--text-muted) !important;
+}
+
+.verify-exports-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.verify-exports-row span {
+  padding: 5px 11px;
+  border-radius: 99px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: var(--text);
+}
+
+.verify-doc-links {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+}
+
+/* SECTION 02: HASDEO ARAND CASE STUDY */
 #case-study {
   background: transparent;
   --text-secondary: #e0eaef;
@@ -2202,10 +2333,7 @@ input[type=text], input[type=number], select { min-height: 40px; }
   :root { --gutter: 4vw; }
   .nav-links { gap: 18px; }
   .nav-links a, .nav-cta { font-size: .82rem; }
-  .beacon::before { width: 24px; }
-  .beacon-label { max-width: 22vw; padding: 10px; gap: 4px 8px; white-space: normal; }
-  .beacon-label strong { font-size: .8rem; }
-  #coordinates { font-size: .65rem; }
+  .verify-terms-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metrics-four, .info-meta-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (max-width: 900px) {
@@ -2302,12 +2430,11 @@ input[type=text], input[type=number], select { min-height: 40px; }
   .engine-status { font-size: .63rem; }
   .workspace-sidebar, .confidence-card, .key-findings-card { padding: 14px; }
   .cockpit-map { height: min(60svh, 450px); }
-  .sample-preview-card { padding: 16px; border-radius: 18px; }
-  .guide-copy, .locator-copy, .case-copy, .footer-grid { padding: 20px; border-radius: 18px; }
-  .canopy, .case-study-frame { border-radius: 18px; }
-  .locator-copy { width: 100%; }
-  .trust-card { padding: 18px; border-radius: 18px; }
-  .regions { border-radius: 99px; padding: 6px 8px 6px 14px; }
+  .verify-split { grid-template-columns: 1fr; }
+  .verify-terms-grid { grid-template-columns: 1fr; }
+  .verify-card, .verify-panel { border-radius: 18px; }
+  .case-copy, .footer-grid { padding: 20px; border-radius: 18px; }
+  .case-study-frame { border-radius: 18px; }
   .sample-preview-head { align-items: center; margin-bottom: 22px; }
   .metric-card { padding: 14px 12px; display: flex; flex-direction: column; justify-content: space-between; }
   .metric-val { font-size: 1.45rem; }
@@ -2383,14 +2510,11 @@ input[type=text], input[type=number], select { min-height: 40px; }
   html { color-scheme: light; }
   .site-nav,
   #hero,
+  #verification,
   #case-study,
-  #explore,
-  #capabilities,
   #workspace,
-  #transparency,
   .site-footer,
   dialog,
-  #empty-state,
   .results-head-screen,
   #tabs-bar,
   #tab-map,

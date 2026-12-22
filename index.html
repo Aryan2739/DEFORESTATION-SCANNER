@@ -24,7 +24,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=Inter:wght@300..700&amp;display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
-  <link rel="stylesheet" href="styles.css?v=29" />
+  <link rel="stylesheet" href="styles.css?v=30" />
 </head>
 <body>
   <a class="skip" href="#workspace">Skip to scanner</a>
@@ -38,18 +38,17 @@
         <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18M3 16h18"/></svg><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l16 16M4 20 20 4"/></svg>
       </button>
       <nav class="nav-links" id="nav-links" aria-label="Primary navigation">
-        <a href="#capabilities">How it works</a>
-        <a href="#explore">Regions</a>
         <a href="#case-study">Case study</a>
+        <a href="#verification">Verification</a>
         <a href="#workspace" class="mobile-scanner">Open scanner</a>
-        <a data-results href="#results">Results</a>
-        <a href="#transparency">Methodology</a>
+        <a data-results href="#results" class="hidden">Results</a>
       </nav>
       <a class="nav-cta" href="#workspace">Open scanner <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
     </div>
   </header>
 
   <main>
+    <!-- 1. HERO -->
     <section class="hero-section" id="hero" aria-labelledby="hero-title">
       <div class="photographs" aria-hidden="true">
         <img class="scene current" src="assets/xingu.webp" fetchpriority="high" alt=""
@@ -66,11 +65,11 @@
           <p class="hero-sub">Compare satellite images from two years. See where tree cover disappeared and measure how much changed.</p>
           <div class="hero-actions">
             <a class="btn-primary" href="#workspace" id="start-scan"><span>Start scanning</span> <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
-            <a id="report-link" href="#results"><span>View sample report</span> <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+            <a id="report-link" href="#verification"><span>How verification works</span> <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
           </div>
         </div>
         <div class="hero-foot">
-          <a class="scroll-link" href="#capabilities"><span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18m-7-7 7 7 7-7"/></svg></span> Scroll to explore</a>
+          <a class="scroll-link" href="#case-study"><span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18m-7-7 7 7 7-7"/></svg></span> Scroll to explore</a>
           <div class="gallery" role="group" aria-label="Featured photography">
             <a id="photo-source" target="_blank" rel="noopener noreferrer" href="https://science.nasa.gov/earth/earth-observatory/fires-along-the-rio-xingu-brazil-71256/">
               <span id="photo-title">Forest clearing, Brazil</span><span id="photo-credit">NASA / ISS Expedition 29</span>
@@ -86,78 +85,7 @@
       </div>
     </section>
 
-    <section class="editorial-section" id="capabilities" aria-labelledby="how-title">
-      <div class="section-shell guide">
-        <div class="canopy">
-          <img src="https://images.unsplash.com/photo-1727078724137-077f6531a33f?auto=format&amp;fit=crop&amp;w=2200&amp;q=85" alt="A river through the forest in West Kalimantan, Indonesia" loading="lazy"/>
-          <div class="viewfinder" aria-hidden="true"><i></i></div>
-          <a href="https://unsplash.com/photos/a-river-running-through-a-lush-green-forest-ktDAOnHHMuw" target="_blank" rel="noopener noreferrer">West Kalimantan &nbsp; / &nbsp; Yosafat Gusti <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
-        </div>
-        <div class="guide-copy">
-          <div class="eyebrow">How it works</div>
-          <h2 class="section-title" id="how-title">From orbit to canopy.</h2>
-          <ol class="capabilities-grid">
-            <li>
-              <h3>Draw your boundary</h3>
-              <p>Find a place by name or coordinates, then draw a rectangle around the forest you want to study.</p>
-            </li>
-            <li>
-              <h3>Match the seasons</h3>
-              <p>Choose two years and the same months in each. The scanner filters out clouds and looks for shifts in vegetation and moisture.</p>
-            </li>
-            <li>
-              <h3>Map the change</h3>
-              <p>Review possible canopy loss against Hansen forest data. Download the map or export a report to share.</p>
-            </li>
-          </ol>
-          <a href="#explore" class="text-link">Choose a region <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
-        </div>
-      </div>
-    </section>
-
-    <section class="locator" id="explore" aria-labelledby="regions-title">
-      <div class="section-shell locator-grid">
-        <div class="locator-copy">
-          <div class="eyebrow">Region explorer</div>
-          <h2 class="section-title" id="regions-title">Where will you look?</h2>
-          <p class="section-sub">Select a forest to locate it on the globe. Open the region in the scanner to compare its tree cover over time.</p>
-          <div class="region-list" id="region-list" role="group" aria-label="Choose a forest"></div>
-          <a href="#workspace" class="text-link" id="open-region">Scan selected region <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
-        </div>
-        <div class="planet" id="planet">
-          <div class="globe-disc">
-            <canvas id="earth" aria-hidden="true"></canvas>
-          </div>
-          <svg class="orbits" viewBox="0 0 600 600" fill="none" aria-hidden="true">
-            <g transform="rotate(-28 300 300)">
-              <path d="M18 236A391 92 0 1 0 582 236" stroke="currentColor" opacity=".6"/>
-              <path d="M-91 300a391 92 0 0 0 391 92" stroke="url(#trail)" stroke-width="1.6"/>
-              <linearGradient id="trail"><stop stop-color="#84e5ed" stop-opacity="0"/><stop offset="1" stop-color="#c6fdff"/></linearGradient>
-              <circle cx="300" cy="392" r="3.4" fill="#d7fbff" class="orbiter"/>
-            </g>
-            <g transform="rotate(39 300 300)" stroke="currentColor" opacity=".4">
-              <path d="M12 245A355 94 0 1 0 588 245" stroke-dasharray="2 5"/>
-              <circle cx="634" cy="332" r="2" fill="currentColor"/>
-            </g>
-          </svg>
-          <a class="beacon" id="beacon" href="#workspace" aria-label="Open Hasdeo Arand in scanner">
-            <span class="pulse" aria-hidden="true"></span>
-            <span class="beacon-label">
-              <strong id="place">Hasdeo Arand, India</strong> <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg>
-              <span id="coordinates">22.82° N &nbsp; 82.81° E</span>
-            </span>
-          </a>
-        </div>
-          <div class="regions" aria-label="Featured regions" role="group">
-            <span class="region-caption">Regions</span>
-            <span class="counter"><b id="region-number">01</b> / <span id="region-total">04</span></span>
-            <button type="button" aria-label="Previous region" id="prev-region"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
-            <button type="button" aria-label="Next region" id="next-region"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
-            <span class="sr-only" id="region-announcement" aria-live="polite"></span>
-          </div>
-      </div>
-    </section>
-
+    <!-- 2. CASE STUDY -->
     <section class="editorial-section" id="case-study">
       <div class="section-shell case-layout">
         <div class="case-copy">
@@ -166,7 +94,7 @@
           <p class="section-sub">See how the PEKB coal mine expanded into the forests of Chhattisgarh between 2016 and 2025.</p>
           <div class="case-stat"><strong>~<span id="case-area">1,013</span> ha</strong> cleared by 2025</div>
           <p class="case-source">Published estimate and PlanetScope imagery from the <a href="https://sgveeravalli.com/blog/2025/hasdeoarand/" target="_blank" rel="noopener noreferrer">original case study <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a>. The scanner uses Sentinel-2 imagery from 2017 onward.</p>
-          <a id="case-scan" class="text-link" href="#workspace">Explore this region <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+          <a id="case-scan" class="text-link" href="#workspace">Scan this region <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
         </div>
         <div class="case-figure">
           <div class="case-study-frame" id="case-study-frame" style="--split: 50%;">
@@ -193,7 +121,89 @@
       </div>
     </section>
 
-    <!-- SECTION 04: FOREST MONITORING WORKSPACE -->
+    <!-- 3. HOW VERIFICATION WORKS -->
+    <section class="editorial-section" id="verification" aria-labelledby="verification-title">
+      <div class="section-shell">
+        <div class="section-head">
+          <div class="eyebrow">REFERENCE DATA VALIDATION &nbsp;/&nbsp; <span style="white-space:nowrap;">Plain-English guide</span></div>
+          <h2 class="section-title" id="verification-title">How verification works</h2>
+          <p class="section-sub">Every scan runs locally in your browser using public satellite archives and independent cross-checks. No black boxes, and honest limits on what optical imagery can prove.</p>
+        </div>
+
+        <!-- Part A: Plain-English Key Terms -->
+        <div class="verify-block">
+          <h3 class="verify-heading">Key terms in plain English</h3>
+          <div class="verify-terms-grid">
+            <article class="verify-card">
+              <h4>Sentinel-2 L2A</h4>
+              <p>Surface-corrected European Space Agency imagery captured every few days at 10 m to 20 m detail.</p>
+            </article>
+            <article class="verify-card">
+              <h4>NDVI (Greenness)</h4>
+              <p>Tracks how dense and healthy green leaf cover looks across each pixel between two dates.</p>
+            </article>
+            <article class="verify-card">
+              <h4>NBR (Moisture &amp; Bare Ground)</h4>
+              <p>Highlights drops in plant moisture and newly exposed soil, roads, or mine surfaces.</p>
+            </article>
+            <article class="verify-card">
+              <h4>NDWI (Water Mask)</h4>
+              <p>Flags rivers, lakes, and flooded ground so changing water levels are not mistaken for clearing.</p>
+            </article>
+            <article class="verify-card">
+              <h4>Cloud Masking (SCL)</h4>
+              <p>Automatically removes clouds, cloud shadows, snow, and water pixels using scene quality labels.</p>
+            </article>
+            <article class="verify-card">
+              <h4>Seasonal Window</h4>
+              <p>Compares the same months in both years so normal dry-season leaf fall does not resemble loss.</p>
+            </article>
+            <article class="verify-card">
+              <h4>Confidence Tiers (Low / Moderate / High)</h4>
+              <p>Groups flagged loss by signal strength and persistence across indices, never as probabilities.</p>
+            </article>
+            <article class="verify-card">
+              <h4>Strict vs. Buffered Match</h4>
+              <p>Measures exact pixel overlap with Hansen, plus a one-pixel and one-year alignment tolerance.</p>
+            </article>
+          </div>
+        </div>
+
+        <!-- Part B & Part C -->
+        <div class="verify-split">
+          <article class="verify-panel">
+            <div class="eyebrow">Independent benchmark</div>
+            <h3>What is Hansen &amp; why we compare with it</h3>
+            <p><strong>Hansen Global Forest Change (GFC-2025-v1.13)</strong> is the University of Maryland's global 30 m Landsat tree-cover loss archive spanning 2000 to 2025.</p>
+            <p>Comparing our European Sentinel-2 detections against an independent US Landsat archive helps catch false alarms from haze, shadows, or seasonal dips and builds trust in clearings that appear in both records.</p>
+            <p class="verify-note">Hansen is an independent reference dataset, not 100% ground truth. Differences in pixel size, sensor dates, and dry deciduous forests can create valid disagreements.</p>
+          </article>
+
+          <article class="verify-panel">
+            <div class="eyebrow">Independent reports &amp; reproducible proof</div>
+            <h3>Benchmarks and verifiable exports</h3>
+            <ul class="verify-benchmark-list">
+              <li><strong>Built-in check:</strong> Hansen GFC-2025-v1.13 tree-cover loss tiles streamed directly on demand.</li>
+              <li><strong>External benchmarks:</strong> Global Forest Watch / Global Nature Watch GLAD and RADD alerts, plus field visits and high-resolution imagery studies. These are independent external sources (not integrated inside this app).</li>
+            </ul>
+            <p class="verify-export-line">Every live scan produces reproducible records with exact satellite dates, tile IDs, and settings:</p>
+            <div class="verify-exports-row">
+              <span>PDF Report</span>
+              <span>GeoJSON (QGIS / ArcGIS)</span>
+              <span>CSV Telemetry</span>
+              <span>Markdown Log</span>
+            </div>
+            <div class="verify-doc-links">
+              <a href="docs/methodology.md" target="_blank" rel="noopener noreferrer">Methodology</a>
+              <a href="docs/data-sources.md" target="_blank" rel="noopener noreferrer">Data Sources</a>
+              <a href="docs/privacy.md" target="_blank" rel="noopener noreferrer">Privacy &amp; Local Storage</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. SCANNER WORKSPACE -->
     <section class="workspace-section" id="workspace">
       <div class="section-shell">
         <div class="workspace-header">
@@ -209,7 +219,7 @@
           <aside class="workspace-sidebar" aria-label="Analysis controls">
             <div class="config-block">
               <div class="p-label"><span class="p-num">01</span>Location</div>
-              <label for="region-preset">Region preset</label>
+              <label for="region-preset">Optional region preset</label>
               <select id="region-preset"></select>
 
               <label for="place-search">Search by place or coordinates</label>
@@ -217,7 +227,7 @@
                 <input type="text" id="place-search" placeholder="Place name or lat, lon" />
                 <button type="button" id="search-btn" class="btn-secondary btn-sm">Find</button>
               </div>
-              <p class="field-caption" id="place-search-msg" aria-live="polite">You can also select an area on the map.</p>
+              <p class="field-caption" id="place-search-msg" aria-live="polite">Presets are optional shortcuts. Search or draw any area on Earth.</p>
             </div>
 
             <div class="config-block">
@@ -342,7 +352,7 @@
             </div>
             <div id="map" class="cockpit-map"></div>
             <div class="map-legend-bar">
-              <span class="legend-hint">Click to recenter or draw a rectangle</span>
+              <span class="legend-hint">Click to recenter or draw a rectangle anywhere on Earth</span>
               <div id="map-key" class="map-legend hidden">
                 <span><i class="swatch swatch-low"></i>Low</span>
                 <span><i class="swatch swatch-mod"></i>Moderate</span>
@@ -360,91 +370,9 @@
       </div>
     </section>
 
-    <!-- SECTION 05: ANALYSIS RESULTS DASHBOARD -->
-    <section class="results-band" id="results">
+    <!-- 5. LIVE RESULTS (HIDDEN UNTIL A SCAN COMPLETES) -->
+    <section class="results-band hidden" id="results">
       <div class="section-shell">
-        <!-- PRE-LOADED SAMPLE RESULT PREVIEW (REPLACED IMMEDIATELY WHEN A LIVE SCAN STARTS) -->
-        <section id="empty-state" class="sample-preview-card" aria-label="Sample Result Preview">
-          <div class="sample-preview-head">
-            <div>
-              <div class="sample-badge-row">
-                <span class="sample-badge">SAMPLE RESULT</span><span class="sample-subnote">Hasdeo Arand, India &nbsp; / &nbsp; Oct–Dec 2023 and 2024</span>
-              </div>
-              <h2 class="section-title">Canopy loss report</h2>
-            </div>
-            <button type="button" id="run-sample-live-btn" class="btn-primary btn-sm">Run this scan <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
-          </div>
-
-          <div class="key-findings-card sample-kf">
-            <div class="p-label">What changed?</div>
-            <p class="key-findings-text">Satellite imagery flagged 170.9 hectares of potential canopy loss across 8 patches. Of that area, 94.8% showed strong signs of clearing.</p>
-            <p class="hansen-highlight">Hansen Global Forest Change also recorded loss on 130.3 hectares, or 76.2% of the flagged area.</p>
-          </div>
-
-          <div class="metrics-grid metrics-four">
-            <div class="metric-card"><div class="metric-label">Baseline canopy (ha)</div><div class="metric-val">2,836</div></div>
-            <div class="metric-card metric-disturbance"><div class="metric-label">Potential canopy loss (ha)</div><div class="metric-val">170.9</div></div>
-            <div class="metric-card metric-warning"><div class="metric-label">Canopy change (%)</div><div class="metric-val">6.03%</div></div>
-            <div class="metric-card"><div class="metric-label">Hansen reference match</div><div class="metric-val">76.2%</div></div>
-          </div>
-
-          <div class="secondary-stats-line">
-            <span>Disturbance patches: <strong>8</strong></span>
-            <span class="spec-sep" aria-hidden="true">|</span>
-            <span>Estimated biomass CO2 equivalent: <strong>58,978</strong> t</span>
-            <span class="spec-sep" aria-hidden="true">|</span>
-            <span>Resolution: <strong>20 m/px</strong> (MGRS-44QPL)</span>
-          </div>
-
-          <div class="confidence-card sample-conf">
-            <div class="p-label">Signal Confidence</div>
-            <div class="conf-table-wrap">
-              <table class="conf-table">
-                <thead>
-                  <tr>
-                    <th>Tier</th>
-                    <th>Detected loss</th>
-                    <th>What it means</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td class="conf-tier-cell"><i class="swatch swatch-low" style="margin-right:6px;vertical-align:middle;"></i>Low</td>
-                    <td class="conf-metric-cell">
-                      <div class="conf-bar-wrap">
-                        <div class="conf-bar-track"><div class="conf-bar-fill conf-bar-low" style="width:0.8%;"></div></div>
-                        <span class="conf-bar-stats">1.3 ha (0.8%)</span>
-                      </div>
-                    </td>
-                    <td>Mild greenness change or later recovery</td>
-                  </tr>
-                  <tr>
-                    <td class="conf-tier-cell"><i class="swatch swatch-mod" style="margin-right:6px;vertical-align:middle;"></i>Moderate</td>
-                    <td class="conf-metric-cell">
-                      <div class="conf-bar-wrap">
-                        <div class="conf-bar-track"><div class="conf-bar-fill conf-bar-mod" style="width:4.4%;"></div></div>
-                        <span class="conf-bar-stats">7.4 ha (4.4%)</span>
-                      </div>
-                    </td>
-                    <td>Drop in both greenness and moisture</td>
-                  </tr>
-                  <tr>
-                    <td class="conf-tier-cell"><i class="swatch swatch-high" style="margin-right:6px;vertical-align:middle;"></i>High</td>
-                    <td class="conf-metric-cell">
-                      <div class="conf-bar-wrap">
-                        <div class="conf-bar-track"><div class="conf-bar-fill conf-bar-high" style="width:94.8%;"></div></div>
-                        <span class="conf-bar-stats">162.2 ha (94.8%)</span>
-                      </div>
-                    </td>
-                    <td>Sharp dual-signal drop or persistent multi-year loss</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- LIVE RESULTS SECTION -->
         <section id="results-section" class="hidden">
           <div id="print-report-header" class="print-only">
             <div class="print-kicker">DEFORESTATION SCANNER | SPECTRAL CANOPY LOSS REPORT</div>
@@ -606,44 +534,9 @@
         </section>
       </div>
     </section>
-
-    <!-- SECTION 06: TRANSPARENCY -->
-    <section class="editorial-section surface-graphite" id="transparency">
-      <div class="section-shell">
-        <div class="section-head">
-          <div class="eyebrow">Methodology &nbsp; / &nbsp; REFERENCE DATA VALIDATION</div>
-          <h2 class="section-title">How to read a scan</h2>
-          <p class="section-sub">The scanner flags changes in vegetation. A visit to the site or higher-resolution imagery can help establish what caused them.</p>
-        </div>
-
-        <div class="trust-grid">
-          <article class="trust-card">
-            <div class="eyebrow">OPEN DATA</div>
-            <h3>Public satellite archives</h3>
-            <p>The scanner compares Sentinel-2 L2A images and checks for overlap with Hansen Global Forest Change through 2025.</p>
-          </article>
-          <article class="trust-card">
-            <div class="eyebrow">LOCAL PROCESSING</div>
-            <h3>Local analysis</h3>
-            <p>Your browser processes satellite images. Your field notes and reports stay on your device.</p>
-          </article>
-          <article class="trust-card">
-            <div class="eyebrow">SCIENTIFIC LIMITATIONS</div>
-            <h3>Other causes of loss</h3>
-            <p>Fires, harvests and seasonal leaf fall can resemble clearing. High confidence describes the strength of the signal.</p>
-          </article>
-          <article class="trust-card">
-            <div class="eyebrow">OPEN EXPORTS</div>
-            <h3>Share your findings</h3>
-            <p>Download loss polygons for GIS or share a report with your chosen dates, settings and field notes.</p>
-          </article>
-        </div>
-        <a class="text-link" href="docs/methodology.md" target="_blank" rel="noopener noreferrer">Read the full methodology <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
-      </div>
-    </section>
   </main>
 
-  <!-- FOOTER -->
+  <!-- 6. FOOTER -->
   <footer class="site-footer">
     <div class="section-shell footer-grid">
       <div>
@@ -716,14 +609,13 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script src="js/geo.js?v=25"></script>
-  <script src="js/confidence.js?v=25"></script>
-  <script src="js/exports.js?v=25"></script>
-  <script src="app.js?v=25"></script>
+  <script src="js/geo.js?v=26"></script>
+  <script src="js/confidence.js?v=26"></script>
+  <script src="js/exports.js?v=26"></script>
+  <script src="app.js?v=26"></script>
 
-  <script type="module" src="js/motion/globe.js?v=25"></script>
-  <script type="module" src="js/motion/photographs.js?v=25"></script>
-  <script type="module" src="js/motion/interactions.js?v=25"></script>
+  <script type="module" src="js/motion/photographs.js?v=26"></script>
+  <script type="module" src="js/motion/interactions.js?v=26"></script>
 
   <!-- Cloudflare Web Analytics -->
   <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "23c05d76c97e4675bec8ac857183a3b4"}'></script>

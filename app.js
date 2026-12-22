@@ -710,6 +710,9 @@ function selectReportPanel(name) {
 function renderResults(r) {
   lastResult = r;
   reportArea = activeArea;
+  const resultsBand = el("results");
+  if (resultsBand) resultsBand.classList.remove("hidden");
+  el("results-section").classList.remove("hidden");
 
   selectReportPanel("overlay");
   el("swipe-range").value = "50";
@@ -850,18 +853,18 @@ function setRunningState(running) {
   const btn = el("run-btn");
   const cancelBtn = el("cancel-btn");
   btn.disabled = running;
-  el("run-sample-live-btn").disabled = running;
-  el("empty-state").classList.toggle("hidden", running || Boolean(lastResult));
+  const resultsBand = el("results");
+  if (resultsBand) resultsBand.classList.toggle("hidden", running || !lastResult);
   el("results-section").classList.toggle("hidden", running || !lastResult);
   el("map-report").classList.toggle("hidden", running || !lastResult);
   el("start-scan").querySelector("span").textContent = running ? "View progress" : "Start scanning";
   el("start-scan").href = running ? "#status-box" : "#workspace";
-  el("report-link").classList.toggle("hidden", running);
-  el("report-link").querySelector("span").textContent = lastResult
-    ? "View latest report" : "View sample report";
   const resultsLink = document.querySelector(".nav-links a[data-results]");
-  resultsLink.href = running ? "#status-box" : "#results";
-  resultsLink.textContent = running ? "Progress" : "Results";
+  if (resultsLink) {
+    resultsLink.classList.toggle("hidden", !running && !lastResult);
+    resultsLink.href = running ? "#status-box" : "#results";
+    resultsLink.textContent = running ? "Progress" : "Results";
+  }
   btn.classList.toggle("is-scanning", running);
   btn.textContent = running ? "Scanning…" : "Run analysis";
   if (cancelBtn) {
@@ -907,7 +910,7 @@ function cancelAnalysis() {
 
 function ensureWorker() {
   if (analysisWorker) return analysisWorker;
-  analysisWorker = new Worker("./js/worker.js?v=22");
+  analysisWorker = new Worker("./js/worker.js?v=23");
 
   analysisWorker.onmessage = (ev) => {
     const msg = ev.data;
@@ -1126,25 +1129,12 @@ function init() {
 
   el("run-btn").addEventListener("click", () => runAnalysis());
   el("cancel-btn").addEventListener("click", cancelAnalysis);
-  const sampleLiveBtn = el("run-sample-live-btn");
-  if (sampleLiveBtn) {
-    sampleLiveBtn.addEventListener("click", () => {
+  const caseScanBtn = el("case-scan");
+  if (caseScanBtn) {
+    caseScanBtn.addEventListener("click", () => {
       const hasdeoName = "Hasdeo Arand PEKB Mine, India";
       el("region-preset").value = hasdeoName;
-      currentBbox = [...appConfig.regions[hasdeoName]];
-      el("y1").value = "2023";
-      el("y2").value = "2024";
-      el("m1").value = "10";
-      el("m2").value = "12";
-      el("res").value = "20";
-      el("max-cloud").value = "20";
-      el("check-acc").checked = true;
-      el("timeline").checked = false;
-      updateMonthLabel();
-      el("hansen-year-note").classList.add("hidden");
-      syncInputsFromBbox();
-      runAnalysis();
-      el("run-btn").scrollIntoView({ block: "center" });
+      el("region-preset").dispatchEvent(new Event("change"));
     });
   }
 

@@ -126,9 +126,11 @@ new IntersectionObserver(([entry]) => {
 controls();
 
 const forest = document.querySelector(".canopy img");
-function hideForest() {
-  forest.parentElement.hidden = true;
-  forest.closest(".guide").classList.add("no-photo");
+if (forest) {
+  const hideForest = () => {
+    forest.parentElement.hidden = true;
+    forest.closest(".guide")?.classList.add("no-photo");
+  };
+  forest.addEventListener("error", hideForest);
+  if (forest.complete && !forest.naturalWidth) hideForest();
 }
-forest.addEventListener("error", hideForest);
-if (forest.complete && !forest.naturalWidth) hideForest();

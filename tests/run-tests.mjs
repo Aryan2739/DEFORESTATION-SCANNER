@@ -18,7 +18,6 @@ function runSyntaxChecks() {
     "js/exports.js",
     "js/worker.js",
     "js/motion/photographs.js",
-    "js/motion/globe.js",
     "js/motion/interactions.js",
     "functions/api/hansen.js",
   ];
@@ -525,14 +524,14 @@ function runRepoHygieneTests() {
   for (const banned of ["device-mode-banner", "unlock-limits-link", "detectDeviceProfile", "CONSTRAINED_MAX_AREA_KM2"]) {
     assert.ok(!(html + css + appJs + workerJs).includes(banned), `Found removed identifier: ${banned}`);
   }
-  assert.ok(html.includes("styles.css?v=29"));
-  assert.ok(html.includes("js/geo.js?v=25"));
-  assert.ok(html.includes("js/confidence.js?v=25"));
-  assert.ok(html.includes("js/exports.js?v=25"));
-  assert.ok(html.includes("app.js?v=25"));
-  assert.ok(html.includes("js/motion/globe.js?v=25"));
-  assert.ok(html.includes("js/motion/interactions.js?v=25"));
-  assert.ok(appJs.includes("./js/worker.js?v=22"));
+  assert.ok(html.includes("styles.css?v=30"));
+  assert.ok(html.includes("js/geo.js?v=26"));
+  assert.ok(html.includes("js/confidence.js?v=26"));
+  assert.ok(html.includes("js/exports.js?v=26"));
+  assert.ok(html.includes("app.js?v=26"));
+  assert.ok(html.includes("js/motion/photographs.js?v=26"));
+  assert.ok(html.includes("js/motion/interactions.js?v=26"));
+  assert.ok(appJs.includes("./js/worker.js?v=23"));
   // Protected worker.js remains untouched, so its internal importScripts stay pinned at ?v=21
   assert.ok(workerJs.includes("./geo.js?v=21"));
   assert.ok(workerJs.includes("./confidence.js?v=21"));
@@ -541,15 +540,35 @@ function runRepoHygieneTests() {
   assert.ok(!/<details[^>]*id="advanced-settings"[^>]*\bopen\b/i.test(html), "advanced-settings must start collapsed");
   assert.ok(!html.includes('href="#"') && !html.includes('href=""'), "Found dead href link in index.html");
   assert.ok(html.includes('<h1 id="hero-title"><span>Track forest loss</span> <span>from space.</span></h1>'));
-  assert.ok(html.includes("js/motion/photographs.js?v=25"));
+  assert.ok(html.includes("How verification works") && !html.includes("View sample report"));
   const photos = [...html.matchAll(/<img class="scene[^>]*>/g)];
   assert.equal(photos.length, 3);
   for (const [tag] of photos) {
     assert.match(tag, /data-credit="[^"]+"/);
     assert.match(tag, /data-source="https:/);
   }
-  assert.match(html, /href="#workspace"[^>]*id="open-region"/);
-  assert.ok(html.includes('id="explore"') && html.indexOf('id="explore"') < html.indexOf('id="workspace"'));
+  // Exact section flow: Hero -> Case Study -> How Verification Works -> Workspace -> Live Results -> Footer
+  const orderMarks = [
+    html.indexOf('id="hero"'),
+    html.indexOf('id="case-study"'),
+    html.indexOf('id="verification"'),
+    html.indexOf('id="workspace"'),
+    html.indexOf('id="results"'),
+    html.indexOf("<footer"),
+  ];
+  assert.ok(orderMarks.every((idx) => idx >= 0), "Missing required section");
+  for (let i = 1; i < orderMarks.length; i++) {
+    assert.ok(orderMarks[i - 1] < orderMarks[i], `Section order broken at index ${i}`);
+  }
+  // Removed sample preview & Region Explorer
+  for (const removed of ["SAMPLE RESULT", "run-sample-live-btn", "170.9", "2,836", "Region explorer", 'id="explore"', "globe.js", "Where will you look"]) {
+    assert.ok(!html.includes(removed), `Removed text/element still present: ${removed}`);
+  }
+  assert.match(html, /class="results-band hidden" id="results"/);
+  // Formula-free Verification UI
+  for (const formula of ["NIR - RED", "NIR + RED", "NIR - SWIR", "GREEN - NIR", "B04", "B08", "B12"]) {
+    assert.ok(!html.includes(formula), `Raw formula found in index.html: ${formula}`);
+  }
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
   assert.equal(new Set(ids).size, ids.length, "IDs must be unique");
   for (const [, name] of html.matchAll(/href="#([^"]+)"/g)) {
@@ -560,7 +579,7 @@ function runRepoHygieneTests() {
   for (const name of ["xingu.webp", "orbit.webp", "expedition.webp", "earth.jpg", "clouds.png", "mark.svg", "stars.svg"]) {
     assert.ok(fs.statSync(path.join(ROOT, "assets", name)).size > 0);
   }
-  for (const script of ["js/motion/photographs.js", "js/motion/globe.js", "js/motion/interactions.js"]) {
+  for (const script of ["js/motion/photographs.js", "js/motion/interactions.js"]) {
     const src = fs.readFileSync(path.join(ROOT, script), "utf8");
     for (const [, id] of src.matchAll(/getElementById\("([^"]+)"\)/g)) {
       assert.ok(ids.includes(id), "Missing control for " + script + ": " + id);
@@ -571,11 +590,8 @@ function runRepoHygieneTests() {
   }
   assert.ok(html.indexOf('id="status-box"') < html.indexOf('id="advanced-settings"'));
   assert.ok(css.includes("prefers-reduced-motion: reduce"));
-  assert.match(html, /id="beacon" href="#workspace"/);
   assert.match(html, /id="map-tools" class="map-glass-bar hidden"/);
-  assert.ok(html.indexOf('id="capabilities"') < html.indexOf('id="case-study"'), "Capabilities must precede Case Study");
-  assert.ok(!html.includes("cap-meta"), "Capability card ALL-CAPS micro-tags must be removed");
-  assert.ok(html.includes("SAMPLE RESULT") && html.includes("170.9") && html.includes('id="run-sample-live-btn"'));
+  assert.ok(html.includes("docs/methodology.md") && html.includes("docs/data-sources.md") && html.includes("docs/privacy.md"));
   assert.ok(html.includes('<dialog id="privacy-dialog"') && html.includes('<dialog id="terms-dialog"'));
   assert.ok(html.includes("https://www.openstreetmap.org/?mlat="));
   assert.ok(html.includes("GIS &amp; Data Exports") && html.includes('id="dl-png-pair"'));
