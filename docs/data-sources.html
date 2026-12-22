@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Data Sources and Attribution | Deforestation Scanner</title>
+<link rel="icon" href="../assets/mark.svg">
+<link rel="stylesheet" href="reader.css?v=1">
+</head>
+<body id="top">
+<header><a href="../"><img src="../assets/mark.svg" alt="" width="32" height="32">Deforestation Scanner</a><a href="../#workspace">Open scanner ↗</a></header>
+<main>
+<nav aria-label="Documentation"><a href="methodology.html">Methodology</a><a href="data-sources.html" aria-current="page">Data sources</a><a href="privacy.html">Privacy</a></nav>
+<h1>Data Sources and Attribution</h1>
+<p class="lead">Explore the satellite records, maps and photography used by the scanner.</p>
+<div class="layout">
+<aside><strong>On this page</strong><a href="#part-1">Satellite Imagery</a><a href="#part-2">Reference Validation Dataset</a><a href="#part-3">Photography</a><a href="#part-4">Globe and Case Study Imagery</a><a href="#part-5">Basemaps</a><a href="#part-6">Geocoding Providers</a><a href="#part-7">Client-Side Libraries</a></aside>
+<article>
+<p>Deforestation Scanner combines open Earth observation archives, a lightweight reference-data proxy, and standard web mapping and geocoding services.</p>
+<section id="part-1"><h2><span>01</span>Satellite Imagery</h2>
+<ul><li><strong>Sentinel-2 Level-2A (Surface Reflectance)</strong><div>Provider: European Space Agency (ESA) / Copernicus Programme.</div><div>Access endpoint: AWS Earth Search STAC API (<code>https://earth-search.aws.element84.com/v1/search</code>, collection <code>sentinel-2-l2a</code>) backed by Element 84 Cloud Optimized GeoTIFFs (<code>sentinel-cogs</code> on AWS Open Data).</div><div>Archive coverage: 2017 to present (global land surface, 10 m and 20 m native bands).</div><div>Assets read: <code>visual</code> (true-color display <code>TCI.tif</code>), <code>green</code> (B03), <code>red</code> (B04), <code>nir</code> (B08), <code>swir22</code> (B12), and <code>scl</code> (Scene Classification Layer).</div><div>License / terms: Copernicus Sentinel Data open, free, and full access policy. Attribution: "Contains modified Copernicus Sentinel data."</div></li></ul>
+</section>
+<section id="part-2"><h2><span>02</span>Reference Validation Dataset</h2>
+<ul><li><strong>Hansen Global Forest Change (GFC)</strong><div>Version preferred: <code>GFC-2025-v1.13</code> (coverage 2000 to 2025), with automatic fallback to <code>GFC-2024-v1.12</code> and <code>GFC-2023-v1.11</code>.</div><div>Authors: Hansen, M. C., Potapov, P. V., Moore, R., et al. (University of Maryland GLAD / Google Earth Engine).</div><div>Source URL: <code>https://storage.googleapis.com/earthenginepartners-hansen/</code> (proxied via <code>/api/hansen</code> Cloudflare Pages Function for CORS-safe byte-range streaming).</div><div>Layer used: <code>lossyear</code> (annual Landsat 30 m forest loss year encoded as <code>1..25</code> for <code>2001..2025</code>).</div><div>License / attribution: Creative Commons Attribution 4.0 International (CC BY 4.0). Source portal: <code>https://glad.earthengine.app/view/global-forest-change</code>.</div></li></ul>
+</section>
+<section id="part-3"><h2><span>03</span>Photography</h2>
+<ul><li><a href="https://science.nasa.gov/earth/earth-observatory/northern-bolivia-border-3801/">Fishbone clearings along the Brazil-Bolivia border</a>. Natural-color Landsat 7 image acquired August 22, 2000. NASA Earth Observatory, data from the University of Maryland Global Land Cover Facility.</li><li><a href="https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?mission=ISS041&amp;roll=E&amp;frame=67634">ISS041-E-67634</a> courtesy of the Earth Science and Remote Sensing Unit, NASA Johnson Space Center. Located via <a href="https://in.pinterest.com/pin/309974386827464694/">John Williams on Pinterest</a>. The WebP copy comes from NASA's original 4256 px photograph.</li><li><a href="https://science.nasa.gov/earth/earth-observatory/patterns-of-forest-change-in-bolivia-150257/">Radial clearings in the Tierras Bajas, Bolivia</a>. Landsat 8 image acquired August 22, 2022. NASA Earth Observatory image by Lauren Dauphin, using USGS Landsat data.</li><li>These photographs provide visual context. The canopy loss analysis uses the Sentinel-2 data described above.</li></ul>
+</section>
+<section id="part-4"><h2><span>04</span>Globe and Case Study Imagery</h2>
+<p>The region selector illustrates location only. Its textures are separate from the imagery used in a scan.</p>
+<ul><li><a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-map/">NASA Earth Observatory, Blue Marble: Next Generation</a>, July 2004. Produced by Reto Stöckli, NASA Goddard Space Flight Center. <a href="https://github.com/MaxwellLee/physics-lab/blob/main/assets/textures/SOURCES.md">4096 px derivative and processing notes</a>.</li><li><a href="https://github.com/mrdoob/three.js/blob/r173/examples/textures/planets/earth_clouds_1024.png">Cloud texture</a> from three.js r173. See the <a href="../assets/three-LICENSE.txt">license</a>.</li></ul>
+<ul><li><strong>Hasdeo Arand (PEKB Coal Mine) Reference Comparison</strong><div>Published PlanetScope before/after frame pair (2016 vs. 2025) referenced from <code>https://sgveeravalli.com/blog/2025/hasdeoarand/</code>.</div></li></ul>
+<ul><li>Footer photograph: <a href="https://unsplash.com/photos/misty-fog-rolling-through-a-dense-pine-forest-S044c_r3Hyg">Misty fog rolling through a dense pine forest</a> by Wolfgang Hasselmann, <a href="https://unsplash.com/license">Unsplash License</a>.</li></ul>
+</section>
+<section id="part-5"><h2><span>05</span>Basemaps</h2>
+<ul><li><strong>Esri World Imagery</strong> (<code>https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}</code>): Attribution "Tiles (c) Esri".</li><li><strong>Esri World Boundaries and Places</strong> (<code>Reference/World_Boundaries_and_Places</code>): Attribution "Labels (c) Esri".</li><li><strong>OpenStreetMap Streets</strong> (<code>https://tile.openstreetmap.org/{z}/{x}/{y}.png</code>): Attribution "(c) OpenStreetMap contributors".</li></ul>
+</section>
+<section id="part-6"><h2><span>06</span>Geocoding Providers</h2>
+<ul><li><strong>Primary:</strong> Photon by Komoot (<code>https://photon.komoot.io/api/</code>), powered by OpenStreetMap data.</li><li><strong>Fallback:</strong> Open-Meteo Geocoding API (<code>https://geocoding-api.open-meteo.com/v1/search</code>).</li></ul>
+</section>
+<section id="part-7"><h2><span>07</span>Client-Side Libraries</h2>
+<ul><li><code>geotiff@3.0.5</code> (via jsDelivr CDN) for HTTP Range GeoTIFF reads inside the Web Worker.</li><li><code>leaflet@1.9.4</code> and <code>leaflet-draw@1.0.4</code> (via unpkg CDN) for AOI drawing and interactive raster overlays.</li><li><code>chart.js@4.4.4</code> (via jsDelivr CDN) for Annual Progression plots.</li><li><code>Inter</code> (via Google Fonts).</li></ul>
+</section>
+</article></div></main>
+<footer><a href="../#verification">← Verification</a><a href="#top">Back to top ↑</a></footer>
+</body></html>

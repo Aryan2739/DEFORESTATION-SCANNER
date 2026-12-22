@@ -1,44 +1,3 @@
-const nav = document.getElementById("site-nav");
-const toggle = nav.querySelector(".menu-toggle");
-const links = [...nav.querySelectorAll(".nav-links a")];
-
-function menu(open) {
-  toggle.setAttribute("aria-expanded", String(open));
-  nav.classList.toggle("expanded", open);
-}
-
-toggle.addEventListener("click", () => menu(!nav.classList.contains("expanded")));
-document.addEventListener("click", ev => {
-  if (!toggle.contains(ev.target)) menu(false);
-});
-nav.addEventListener("focusout", ev => {
-  if (!nav.contains(ev.relatedTarget)) menu(false);
-});
-document.addEventListener("keydown", ev => {
-  if (ev.key === "Escape" && nav.classList.contains("expanded")) {
-    menu(false);
-    toggle.focus();
-  }
-});
-matchMedia("(max-width: 900px)").addEventListener("change", () => menu(false));
-
-function updateNav() {
-  nav.classList.toggle("scrolled", window.scrollY > 12);
-  const active = links.findIndex(link => {
-    if (link.classList.contains("hidden") || !link.hash) return false;
-    const section = document.querySelector(link.hash);
-    if (!section || section.classList.contains("hidden")) return false;
-    const { top, bottom } = section.getBoundingClientRect();
-    return top <= innerHeight * .35 && bottom > innerHeight * .35;
-  });
-  links.forEach((link, i) => {
-    if (i === active) link.setAttribute("aria-current", "location");
-    else link.removeAttribute("aria-current");
-  });
-}
-window.addEventListener("scroll", updateNav, { passive: true });
-updateNav();
-
 // Manual comparison keeps its position while the reader scrolls.
 const frame = document.getElementById("case-study-frame");
 const handle = document.getElementById("case-slider-handle");
@@ -116,7 +75,7 @@ if ("IntersectionObserver" in window) {
       reveal.unobserve(entry.target);
     }
   }, { threshold: .1 });
-  document.querySelectorAll(".case-copy, .verify-card, .verify-panel, .results-head-screen")
+  document.querySelectorAll(".case-copy, .results-head-screen")
     .forEach(node => reveal.observe(node));
 }
 

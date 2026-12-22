@@ -519,19 +519,19 @@ function runRepoHygieneTests() {
   const workerJs = fs.readFileSync(path.join(ROOT, "js/worker.js"), "utf8");
   const readme = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
 
-  assert.ok(!/VERIFIED RESULTS/i.test(html) && html.includes("REFERENCE DATA VALIDATION"));
+  assert.ok(!/VERIFIED RESULTS/i.test(html) && html.includes("Check a second record") && !/plain-english guide/i.test(html));
   assert.ok(!readme.includes("\u2014") && !readme.includes("\u2013"));
   assert.ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(readme));
   for (const banned of ["device-mode-banner", "unlock-limits-link", "detectDeviceProfile", "CONSTRAINED_MAX_AREA_KM2"]) {
     assert.ok(!(html + css + appJs + workerJs).includes(banned), `Found removed identifier: ${banned}`);
   }
-  assert.ok(html.includes("styles.css?v=7037"));
+  assert.ok(html.includes("styles.css?v=7038"));
   assert.ok(html.includes("js/geo.js?v=26"));
   assert.ok(html.includes("js/confidence.js?v=26"));
   assert.ok(html.includes("js/exports.js?v=26"));
-  assert.ok(html.includes("app.js?v=28"));
+  assert.ok(html.includes("app.js?v=7038"));
   assert.ok(html.includes("js/motion/photographs.js?v=7036"));
-  assert.ok(html.includes("js/motion/interactions.js?v=7036"));
+  assert.ok(html.includes("js/motion/interactions.js?v=7038"));
   assert.ok(appJs.includes("./js/worker.js?v=23"));
   // Protected worker.js remains untouched, so its internal importScripts stay pinned at ?v=21
   assert.ok(workerJs.includes("./geo.js?v=21"));
@@ -611,7 +611,13 @@ function runRepoHygieneTests() {
   assert.ok(interactions.includes("(pointer: fine) and (prefers-reduced-motion: no-preference)"));
   assert.ok(css.includes("prefers-reduced-motion: reduce"));
   assert.match(html, /id="map-tools" class="map-glass-bar hidden"/);
-  assert.ok(html.includes("docs/methodology.md") && html.includes("docs/data-sources.md") && html.includes("docs/privacy.md"));
+  assert.ok(!html.includes('id="site-nav"') && !html.includes("mailto:") && !appJs.includes("contact_email"));
+  assert.ok(html.includes("DEFORESTATION-SCANNER/issues") && !css.includes("IBM Plex Mono"));
+  for (const name of ["methodology","data-sources","privacy"]) {
+    assert.ok(html.includes("docs/" + name + ".html"));
+    const page = fs.readFileSync(path.join(ROOT, "docs", name + ".html"), "utf8");
+    assert.ok(page.includes("<h1>") && page.includes("reader.css") && page.includes('href="../#workspace"'));
+  }
   assert.ok(html.includes('<dialog id="privacy-dialog"') && html.includes('<dialog id="terms-dialog"'));
   assert.ok(html.includes("https://www.openstreetmap.org/?mlat="));
   assert.ok(html.includes("GIS &amp; Data Exports") && html.includes('id="dl-png-pair"'));

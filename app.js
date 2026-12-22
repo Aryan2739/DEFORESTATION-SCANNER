@@ -2,7 +2,6 @@ const MONTH_NAMES = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SE
 
 const APP_CONFIG = {
   app_name: "Deforestation Scanner",
-  contact_email: "konoha.labs0@gmail.com",
   current_year: new Date().getFullYear(),
   regions: {
     "Hasdeo Arand PEKB Mine, India": [82.775, 22.795, 82.845, 22.854],
@@ -882,7 +881,7 @@ function setRunningState(running) {
   el("map-report").classList.toggle("hidden", running || !lastResult);
   el("start-scan").querySelector("span").textContent = running ? "View progress" : "Start scanning";
   el("start-scan").href = running ? "#status-box" : "#workspace";
-  const resultsLink = document.querySelector(".nav-links a[data-results]");
+  const resultsLink = document.querySelector("a[data-results]");
   if (resultsLink) {
     resultsLink.classList.toggle("hidden", !running && !lastResult);
     resultsLink.href = running ? "#status-box" : "#results";
@@ -1065,8 +1064,6 @@ function init() {
   el("y1").max = appConfig.current_year;
   el("y2").max = appConfig.current_year;
   el("footer-copy").innerHTML = `&copy; ${appConfig.current_year} ${appConfig.app_name}`;
-  el("contact-link").href = `mailto:${appConfig.contact_email}`;
-  el("contact-link").textContent = `Inquiries: ${appConfig.contact_email}`;
 
   const presetSel = el("region-preset");
   Object.keys(appConfig.regions).forEach((name) => {

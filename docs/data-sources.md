@@ -55,4 +55,4 @@ The region selector illustrates location only. Its textures are separate from th
 - `geotiff@3.0.5` (via jsDelivr CDN) for HTTP Range GeoTIFF reads inside the Web Worker.
 - `leaflet@1.9.4` and `leaflet-draw@1.0.4` (via unpkg CDN) for AOI drawing and interactive raster overlays.
 - `chart.js@4.4.4` (via jsDelivr CDN) for Annual Progression plots.
-- `Inter` and `IBM Plex Mono` (via Google Fonts).
+- `Inter` (via Google Fonts).

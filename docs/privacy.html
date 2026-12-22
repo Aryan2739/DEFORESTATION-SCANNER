@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy and Local Storage | Deforestation Scanner</title>
+<link rel="icon" href="../assets/mark.svg">
+<link rel="stylesheet" href="reader.css?v=1">
+</head>
+<body id="top">
+<header><a href="../"><img src="../assets/mark.svg" alt="" width="32" height="32">Deforestation Scanner</a><a href="../#workspace">Open scanner ↗</a></header>
+<main>
+<nav aria-label="Documentation"><a href="methodology.html">Methodology</a><a href="data-sources.html">Data sources</a><a href="privacy.html" aria-current="page">Privacy</a></nav>
+<h1>Privacy and Local Storage</h1>
+<p class="lead">See what stays on your device, what external services receive and what happens when you share a scan.</p>
+<div class="layout">
+<aside><strong>On this page</strong><a href="#part-1">What Runs Locally in Your Browser</a><a href="#part-2">External Services That Receive Requests</a><a href="#part-3">What Is Stored Locally (IndexedDB)</a><a href="#part-4">Data Not Collected</a><a href="#part-5">Saved areas, history and sharing</a></aside>
+<article>
+<p>Deforestation Scanner does not require accounts, login credentials, or a backend database. Satellite raster processing runs locally inside your browser using a Web Worker.</p>
+<section id="part-1"><h2><span>01</span>What Runs Locally in Your Browser</h2>
+<ul><li>Downloading only the intersecting GeoTIFF byte-range windows for the bounding box you select.</li><li>SCL cloud masking, median compositing, NDVI/NBR/NDWI calculation, canopy loss detection, morphological filtering, and connected-patch labeling.</li><li>Rule-based confidence classification (<code>Low</code>, <code>Moderate</code>, <code>High</code>) and temporal persistence/recovery checks.</li><li>Strict and buffered accuracy comparison against streamed Hansen GFC <code>lossyear</code> windows.</li><li>Rendering map overlays, swipe comparisons, printable PDF reports (<code>window.print()</code>), and generating PNG, CSV, GeoJSON, and Markdown downloads via local <code>Blob</code> objects.</li></ul>
+</section>
+<section id="part-2"><h2><span>02</span>External Services That Receive Requests</h2>
+<p>The application has no custom storage backend, so analysis inputs are sent directly only to the external endpoints needed to fetch data:</p>
+<ul><li><strong>AWS Earth Search (Element 84):</strong> receives your selected bounding-box coordinates, year/month range, and cloud-cover filter for Sentinel-2 L2A STAC search and direct COG byte-range downloads.</li><li><strong>Cloudflare Pages Function (<code>/api/hansen</code>) and Google Cloud Public Datasets:</strong> when <strong>Verify vs. Hansen</strong> is enabled, the function receives only whitelisted 10x10-degree Hansen tile filenames (derived from your bounding box) and HTTP <code>Range</code> headers. Upstream bytes are streamed through without buffering or application-level logging. Valid <code>200</code>/<code>206</code> tile chunks may be cached at the CDN edge (<code>Cache-Control: public, max-age=86400</code>); errors are never cached (<code>no-store</code>).</li><li><strong>Photon (Komoot) and Open-Meteo Geocoding:</strong> receive free-text place names only when you run a search in the <strong>Place or coordinate search</strong> input. Coordinate inputs (<code>lat, lon</code> or map URLs) are parsed locally without calling either geocoder.</li><li><strong>Basemap and CDN providers (Esri, OpenStreetMap, jsDelivr, unpkg, Google Fonts):</strong> receive standard browser requests (IP address, map tile coordinates <code>z/x/y</code>, and asset URLs) when loading libraries or viewing maps.</li><li><strong>Cloudflare Web Analytics:</strong> the site includes a cookieless Cloudflare Web Analytics beacon for aggregate page-view counts.</li></ul>
+</section>
+<section id="part-3"><h2><span>03</span>What Is Stored Locally (IndexedDB)</h2>
+<p>To avoid re-downloading identical Sentinel-2 composites across page reloads, <code>js/idb-cache.js</code> stores finished annual composites in your browser's IndexedDB database:</p>
+<ul><li><strong>Database / store:</strong> <code>deforestation-scanner-cache</code> / <code>composites</code></li><li><strong>Cache key:</strong> schema version (<code>v1</code>), rounded bounding box (5 decimal places), year, start/end months, max cloud %, and resolution.</li><li><strong>Contents:</strong> finished RGB (<code>uint8</code>) and spectral index (<code>NDVI</code>, <code>NBR</code>, <code>NDWI</code>, <code>validMask</code>) typed arrays plus scene acquisition metadata.</li><li><strong>Retention limit:</strong> strict LRU cap of <strong>6 composites</strong> per browser origin. Older entries and entries from older schema versions are deleted automatically.</li><li><strong>Failure behavior:</strong> every IndexedDB call is wrapped in safe <code>try/catch</code> fallbacks. In private browsing windows, restricted storage modes, or quota errors, caching silently falls back to the in-memory LRU cache with no user-facing error.</li><li><strong>Clearing cached data:</strong> clear site data/storage for <code>deforestation-scanner.tech</code> in your browser settings at any time to delete all cached composites immediately.</li></ul>
+</section>
+<section id="part-4"><h2><span>04</span>Data Not Collected</h2>
+<p>Deforestation Scanner does not store personal information, field notes, downloaded reports, or scan histories on any project server. Field notes stay strictly in the current browser tab until you export them.</p>
+</section>
+<section id="part-5"><h2><span>05</span>Saved areas, history and sharing</h2>
+<p>Saving an area writes coordinates and scan settings to local storage on this browser. History is off by default. Turning it on stores up to 12 recent summaries including area boundaries, dates, settings and estimated loss. Turning it off stops new entries. Remove individual records under My scans or clear site data to remove all entries. Other users of the same browser profile may see them.</p>
+<p>Shared links include the area and settings in the URL fragment. They omit notes and report files. Anyone with a link can see the coordinates. Opening a link loads the location on the map, which requests tiles from the basemap service. Running the analysis is a separate action.</p>
+</section>
+</article></div></main>
+<footer><a href="../#verification">← Verification</a><a href="#top">Back to top ↑</a></footer>
+</body></html>
