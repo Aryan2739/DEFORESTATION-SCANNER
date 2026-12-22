@@ -44,10 +44,30 @@ html {
 body {
   margin: 0;
   padding: 0;
-  background-color: var(--bg);
+  background-color: transparent;
   color: var(--text);
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
+}
+
+@media screen {
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      linear-gradient(180deg, #050a0eb5 0%, #0412186e 38%, #04121866 72%, #040a0ec2 100%),
+      linear-gradient(125deg, #03282678, #00111d70),
+      url(assets/xingu.webp) center 58% / cover no-repeat var(--bg);
+  }
+
+  main,
+  .site-footer {
+    position: relative;
+    z-index: 1;
+  }
 }
 
 a {
@@ -116,12 +136,12 @@ section[id] {
 
 .editorial-section {
   padding: clamp(76px, 8vw, 144px) 0;
-  border-top: 1px solid var(--border);
-  background: var(--bg);
+  border-top: 0;
+  background: transparent;
 }
 
 .surface-graphite {
-  background: var(--surface);
+  background: transparent;
 }
 
 /* A solid tint remains readable when backdrop filtering is unavailable. */
@@ -225,7 +245,7 @@ a, button, summary, input, select { -webkit-tap-highlight-color: transparent; }
 .hero-section {
   position: relative;
   isolation: isolate;
-  background: #010305;
+  background: transparent;
   overflow: clip;
   color: white;
 }
@@ -236,7 +256,11 @@ a, button, summary, input, select { -webkit-tap-highlight-color: transparent; }
   height: 100%;
   pointer-events: none;
 }
-.photographs { z-index: -2; }
+.photographs {
+  z-index: -2;
+  -webkit-mask-image: linear-gradient(180deg, black 66%, transparent 100%);
+  mask-image: linear-gradient(180deg, black 66%, transparent 100%);
+}
 .scene {
   object-fit: cover;
   object-position: 65% 41%;
@@ -251,8 +275,10 @@ a, button, summary, input, select { -webkit-tap-highlight-color: transparent; }
   content: "";
   z-index: -1;
   background:
-    linear-gradient(180deg,#010306b3,transparent 24%,transparent 65%,#010408bf 100%),
+    linear-gradient(180deg,#010306b3,transparent 24%,transparent 76%,transparent 100%),
     linear-gradient(90deg,#000508b0, #00060a70 37%, transparent 71%);
+  -webkit-mask-image: linear-gradient(180deg, black 62%, transparent 100%);
+  mask-image: linear-gradient(180deg, black 62%, transparent 100%);
 }
 .hero-grid {
   position: relative;
@@ -388,11 +414,11 @@ a, button, summary, input, select { -webkit-tap-highlight-color: transparent; }
 
 /* Orbital locator */
 .locator {
-  background: radial-gradient(ellipse at 75% 50%, #092431, transparent 60%), #020507;
+  background: radial-gradient(ellipse at 74% 48%, #092b3a8c, transparent 62%);
   position: relative;
   overflow: clip;
   isolation: isolate;
-  border-block: 1px solid var(--border);
+  border-block: 0;
 }
 .locator::before {
   content: "";
@@ -400,7 +426,10 @@ a, button, summary, input, select { -webkit-tap-highlight-color: transparent; }
   inset: 0;
   z-index: -1;
   background: url(assets/stars.svg) repeat;
-  mask-image: linear-gradient(90deg, #0003, black 85%);
+  -webkit-mask-image: linear-gradient(180deg, transparent, black 18%, black 82%, transparent), linear-gradient(90deg, #0003, black 85%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(180deg, transparent, black 18%, black 82%, transparent), linear-gradient(90deg, #0003, black 85%);
+  mask-composite: intersect;
 }
 .locator-grid {
   position: relative;
@@ -641,12 +670,9 @@ a, button, summary, input, select { -webkit-tap-highlight-color: transparent; }
   font-size: 0.8rem;
 }
 
-/* SECTION 02: HOW IT WORKS (FROSTED GLASS OVER ORBITAL PHOTOGRAPHY) */
+/* SECTION 02: HOW IT WORKS (SEAMLESS OVER CONTINUOUS ORBITAL BACKDROP) */
 #capabilities {
-  background:
-    linear-gradient(180deg, #05090ce8, #05090c5c 30%, #05090c5c 72%, #05090cf0),
-    linear-gradient(125deg, #04252968, #02101a78),
-    url(assets/orbit.webp) center 45% / cover no-repeat var(--bg);
+  background: transparent;
   --text-secondary: #e0eaef;
   --text-muted: #c6d7dc;
   --border-strong: #ecffff33;
@@ -654,10 +680,7 @@ a, button, summary, input, select { -webkit-tap-highlight-color: transparent; }
 
 /* SECTION 03: HASDEO ARAND CASE STUDY */
 #case-study {
-  background:
-    linear-gradient(180deg, #05090ce8, #05090c5e 28%, #05090c5e 72%, #05090cef),
-    linear-gradient(115deg, #0326266b, #01111d72),
-    url(assets/expedition.webp) center 40% / cover no-repeat var(--bg);
+  background: transparent;
   --text-secondary: #e0eaef;
   --text-muted: #c6d7dc;
   --border-strong: #ecffff33;
@@ -845,7 +868,7 @@ a, button, summary, input, select { -webkit-tap-highlight-color: transparent; }
   html { scroll-behavior: smooth; }
   @supports (animation-timeline: view()) {
     .hero-section { view-timeline-name: --hero; }
-    .photographs {
+    .photographs .scene {
       animation: descend linear both;
       animation-timeline: --hero;
       animation-range: exit 0% exit 100%;
@@ -871,7 +894,7 @@ a, button, summary, input, select { -webkit-tap-highlight-color: transparent; }
   .canopy.revealed { animation: open-frame 1.15s cubic-bezier(.2,.74,.3,1); }
   .canopy.revealed .viewfinder { animation: focus 1.4s ease-out backwards; }
 }
-@keyframes descend { to { transform: translateY(32%) scale(1.22); } }
+@keyframes descend { from { transform: scale(1.04); } to { transform: translateY(28%) scale(1.22); } }
 @keyframes glide { from { transform: scale(1.2) translateY(-7%); } to { transform: scale(1.2) translateY(7%); } }
 @keyframes sweep { from { transform: translateY(-98%); } to { transform: translateY(201%); } }
 @keyframes extend { from { transform: scaleX(0); } }
@@ -915,12 +938,9 @@ a, button, summary, input, select { -webkit-tap-highlight-color: transparent; }
 
 /* SECTION 04: WORKSPACE COCKPIT */
 .workspace-section {
-  padding: 48px 0 72px;
-  border-top: 1px solid var(--border);
-  background:
-    linear-gradient(180deg, #05090cef, #05090c40 26%, #05090c40 70%, var(--bg)),
-    linear-gradient(120deg, #03282672, #00111d66),
-    url(assets/xingu.webp) center 66% / cover no-repeat var(--bg);
+  padding: 64px 0 72px;
+  border-top: 0;
+  background: transparent;
   --text-secondary: #e2ebef;
   --text-muted: #c9d9dd;
   --border: #ecffff26;
@@ -1359,11 +1379,8 @@ input[type="range"] {
 /* SECTION 05: RESULTS DASHBOARD */
 .results-band {
   padding: 48px 0 88px;
-  border-top: 1px solid var(--border);
-  background:
-    linear-gradient(180deg, #05090ceb, #05090c52 24%, #05090c52 72%, var(--bg)),
-    linear-gradient(125deg, #0328266c, #00111d72),
-    url(assets/xingu.webp) center 82% / cover no-repeat var(--bg);
+  border-top: 0;
+  background: transparent;
   --text-secondary: #e0eaef;
   --text-muted: #c6d7dc;
   --border: #ecffff24;
@@ -1896,10 +1913,7 @@ input[type="range"] {
 
 /* SECTION 06: TRANSPARENCY */
 #transparency {
-  background:
-    linear-gradient(180deg, #05090ceb, #05090c62 28%, #05090c66 72%, #05090cf2),
-    linear-gradient(125deg, #04252964, #010f1a7a),
-    url(assets/orbit.webp) center 78% / cover no-repeat var(--bg);
+  background: transparent;
   --text-secondary: #dce8ed;
   --text-muted: #c2d4da;
   --border: #ecffff24;
@@ -1946,11 +1960,9 @@ input[type="range"] {
 
 /* FOOTER */
 .site-footer {
-  border-top: 1px solid var(--border);
-  background:
-    radial-gradient(ellipse at 50% 0%, #0924317a, transparent 62%),
-    var(--bg);
-  padding: 40px 0 48px;
+  border-top: 0;
+  background: transparent;
+  padding: 24px 0 48px;
   --text-muted: #b7cbd3;
 }
 
@@ -2362,6 +2374,10 @@ input[type=text], input[type=number], select { min-height: 40px; }
     color: #10231a !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+
+  body::before {
+    display: none !important;
   }
 
   html { color-scheme: light; }

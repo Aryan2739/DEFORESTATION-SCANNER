@@ -525,7 +525,7 @@ function runRepoHygieneTests() {
   for (const banned of ["device-mode-banner", "unlock-limits-link", "detectDeviceProfile", "CONSTRAINED_MAX_AREA_KM2"]) {
     assert.ok(!(html + css + appJs + workerJs).includes(banned), `Found removed identifier: ${banned}`);
   }
-  assert.ok(html.includes("styles.css?v=28"));
+  assert.ok(html.includes("styles.css?v=29"));
   assert.ok(html.includes("js/geo.js?v=25"));
   assert.ok(html.includes("js/confidence.js?v=25"));
   assert.ok(html.includes("js/exports.js?v=25"));
