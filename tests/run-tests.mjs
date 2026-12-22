@@ -528,9 +528,8 @@ function runRepoHygieneTests() {
   assert.ok(html.includes("styles.css?v=7044"));
   assert.ok(html.includes('id="support"') && html.includes("Buy me a Coke"));
   assert.ok(html.indexOf('id="support"') > html.indexOf('<footer'));
-  const tips = [...html.matchAll(/href="(upi:\/\/pay\?[^"]+)"/g)].map(m => new URL(m[1].replaceAll("&amp;", "&")).searchParams);
+  const tips = [...html.matchAll(/href="(\/api\/support\?[^"]+)"/g)].map(m => new URL(m[1], "https://example.com").searchParams);
   assert.deepEqual(tips.map(t => t.get("am")), ["100", "200", "300"]);
-  assert.ok(tips.every(t => t.get("cu") === "INR" && t.get("pa") && t.get("pa") === tips[0].get("pa")));
   assert.ok(!html.includes("support-qr") && !html.includes("copy-support-upi"));
   const scannerTitle = html.indexOf('id="scanner-title"');
   assert.ok(scannerTitle > html.indexOf('id="workspace"') && scannerTitle < html.indexOf('class="workspace-cockpit"'));
