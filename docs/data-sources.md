@@ -22,7 +22,7 @@ Deforestation Scanner combines open Earth observation archives, a lightweight re
 
 ## Photography
 
-- [Earth at night](https://unsplash.com/photos/photo-of-outer-space-Q1p7bh3SHj8) by NASA, via Unsplash. The site serves a 2400 px WebP copy of the [archived JPEG](https://github.com/karcagigergo/geocoding/blob/9cc0c5ba6eee13f4ec1ad77a26e62326e4f7d4a4/app/assets/images/nasa.jpg).
+- [Fires along the Rio Xingu, Brazil](https://science.nasa.gov/earth/earth-observatory/fires-along-the-rio-xingu-brazil-71256/) (ISS029-E-8032, September 17, 2011). Photograph from the ISS Expedition 29 crew, courtesy of the ISS Crew Earth Observations experiment and NASA Johnson Space Center. The first hero slide uses a 2400 px WebP copy of NASA Earth Observatory’s photograph of slash-and-burn forest clearing. It is archival visual context, not an output of a scanner run.
 - [ISS041-E-67634](https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?mission=ISS041&roll=E&frame=67634) courtesy of the Earth Science and Remote Sensing Unit, NASA Johnson Space Center. Located via [John Williams on Pinterest](https://in.pinterest.com/pin/309974386827464694/). The WebP copy comes from NASA's original 4256 px photograph.
 - [River through the forest in West Kalimantan, Indonesia](https://unsplash.com/photos/a-river-running-through-a-lush-green-forest-ktDAOnHHMuw) by [Yosafat Gusti](https://unsplash.com/@yosafgusti), via [Unsplash](https://unsplash.com/license).
 - These photographs provide visual context. The canopy loss analysis uses the Sentinel-2 data described above.

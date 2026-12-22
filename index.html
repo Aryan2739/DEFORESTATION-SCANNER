@@ -20,11 +20,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="icon" href="assets/mark.svg" type="image/svg+xml"/>
   <meta name="theme-color" content="#040709"/>
-  <link rel="preload" href="assets/orbit.webp" as="image"/>
+  <link rel="preload" href="assets/xingu.webp" as="image"/>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&amp;family=Inter:wght@300..700&amp;display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
-  <link rel="stylesheet" href="styles.css?v=25" />
+  <link rel="stylesheet" href="styles.css?v=26" />
 </head>
 <body>
   <a class="skip" href="#workspace">Skip to scanner</a>
@@ -52,8 +52,8 @@
   <main>
     <section class="hero-section" id="hero" aria-labelledby="hero-title">
       <div class="photographs" aria-hidden="true">
-        <img class="scene current" src="assets/orbit.webp" fetchpriority="high" alt=""
-          data-title="Earth at night" data-credit="NASA" data-source="https://unsplash.com/photos/photo-of-outer-space-Q1p7bh3SHj8"/>
+        <img class="scene current" src="assets/xingu.webp" fetchpriority="high" alt=""
+          data-title="Forest clearing, Brazil" data-credit="NASA / ISS Expedition 29" data-source="https://science.nasa.gov/earth/earth-observatory/fires-along-the-rio-xingu-brazil-71256/"/>
         <img class="scene" src="assets/expedition.webp" fetchpriority="low" decoding="async" alt=""
           data-title="ISS Expedition 41" data-credit="NASA" data-source="https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?mission=ISS041&amp;roll=E&amp;frame=67634"/>
         <img class="scene" src="https://images.unsplash.com/photo-1727078724137-077f6531a33f?auto=format&amp;fit=crop&amp;w=2200&amp;q=85" fetchpriority="low" decoding="async" alt=""
@@ -72,8 +72,8 @@
         <div class="hero-foot">
           <a class="scroll-link" href="#capabilities"><span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18m-7-7 7 7 7-7"/></svg></span> Scroll to explore</a>
           <div class="gallery" role="group" aria-label="Featured photography">
-            <a id="photo-source" target="_blank" rel="noopener noreferrer" href="https://unsplash.com/photos/photo-of-outer-space-Q1p7bh3SHj8">
-              <span id="photo-title">Earth at night</span><span id="photo-credit">NASA</span>
+            <a id="photo-source" target="_blank" rel="noopener noreferrer" href="https://science.nasa.gov/earth/earth-observatory/fires-along-the-rio-xingu-brazil-71256/">
+              <span id="photo-title">Forest clearing, Brazil</span><span id="photo-credit">NASA / ISS Expedition 29</span>
             </a>
             <button type="button" id="photo-toggle" aria-label="Pause slideshow" hidden>
               <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6v12m6-12v12"/></svg><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 5v14l11-7z"/></svg>

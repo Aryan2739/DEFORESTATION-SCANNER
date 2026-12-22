@@ -184,7 +184,7 @@ a, button, summary, input, select { -webkit-tap-highlight-color: transparent; }
   transform: scale(1.04);
   transition: opacity 1.25s ease;
 }
-.scene:first-child { object-position: 73% 25%; }
+.scene:first-child { object-position: 73% 70%; filter: brightness(.82); }
 .scene:nth-child(2) { object-position: left 20%; filter: brightness(.88); }
 .scene.current { opacity: 1; }
 .hero-section::before {

@@ -525,7 +525,7 @@ function runRepoHygieneTests() {
   for (const banned of ["device-mode-banner", "unlock-limits-link", "detectDeviceProfile", "CONSTRAINED_MAX_AREA_KM2"]) {
     assert.ok(!(html + css + appJs + workerJs).includes(banned), `Found removed identifier: ${banned}`);
   }
-  assert.ok(html.includes("styles.css?v=25"));
+  assert.ok(html.includes("styles.css?v=26"));
   assert.ok(html.includes("js/geo.js?v=25"));
   assert.ok(html.includes("js/confidence.js?v=25"));
   assert.ok(html.includes("js/exports.js?v=25"));
@@ -555,7 +555,9 @@ function runRepoHygieneTests() {
   for (const [, name] of html.matchAll(/href="#([^"]+)"/g)) {
     assert.ok(ids.includes(name), "Missing destination: " + name);
   }
-  for (const name of ["orbit.webp", "expedition.webp", "earth.jpg", "clouds.png", "mark.svg", "stars.svg"]) {
+  assert.match(photos[0][0], /src="assets\/xingu\.webp"/);
+  assert.match(photos[0][0], /data-title="Forest clearing, Brazil"/);
+  for (const name of ["xingu.webp", "orbit.webp", "expedition.webp", "earth.jpg", "clouds.png", "mark.svg", "stars.svg"]) {
     assert.ok(fs.statSync(path.join(ROOT, "assets", name)).size > 0);
   }
   for (const script of ["js/motion/photographs.js", "js/motion/globe.js", "js/motion/interactions.js"]) {
@@ -590,7 +592,7 @@ function runRepoHygieneTests() {
     assert.ok(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(content), `Emoji found in ${doc}`);
   }
   assert.ok(!(html + appJs + workerJs).includes("legacy/"));
-  console.log("PASS repo hygiene, legacy archive, docs, layout invariants, and ?v=25 frontend cache-busters");
+  console.log("PASS repo hygiene, legacy archive, docs, layout invariants, and frontend cache-busters");
 }
 
 runSyntaxChecks();

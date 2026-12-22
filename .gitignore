@@ -3,6 +3,7 @@ __pycache__/
 assets/*
 !assets/earth.jpg
 !assets/orbit.webp
+!assets/xingu.webp
 !assets/expedition.webp
 !assets/clouds.png
 !assets/stars.svg
