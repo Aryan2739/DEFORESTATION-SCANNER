@@ -3235,16 +3235,19 @@ body .eyebrow,#hero .eyebrow,.journey .steps small,.forest-index,.footer-head,.p
   #support-note .support-kicker span {color:#ff6450;padding-right:3px}
   #support-note h3 {margin:0 22px 8px;letter-spacing:-.05em;font-size:clamp(1.65rem,6vw,2.15rem);line-height:1.15}
   #support-note .support-intro {font-size:.88rem;line-height:1.5;color:#dfd8ca;margin:0 0 16px}
-  #support-note .support-payment {margin:0 auto 12px;display:grid;justify-items:center;gap:8px}
-  #support-note .support-qr {display:block;width:min(228px,100%);height:auto;aspect-ratio:1;object-fit:contain;border-radius:14px}
-  #support-note figcaption {display:grid;gap:3px;color:#fff6e4;font-size:.88rem;font-weight:650}
-  #support-note figcaption span {font-size:.72rem;font-weight:450;color:#c6c6b8}
-  #support-note .support-upi {display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px dashed #f5dfbe45;border-radius:11px;background:#ffffff09;padding:7px 8px 7px 12px;font-size:.86rem;text-align:left}
-  #support-upi-id {user-select:all;overflow-wrap:anywhere}
-  #support-note #copy-support-upi {flex:none;border:0;border-radius:7px;padding:9px 13px;background:#fff6e4;color:#301916;font-weight:650;cursor:pointer}
-  #support-note .support-status {font-size:.72rem;color:#f6b59b;margin:4px 0;min-height:1em;text-align:center}
-  #support-note .support-pay {display:flex;align-items:center;justify-content:space-between;gap:8px;border-radius:11px;background:#ec4437;color:#fff;padding:12px 15px;font-weight:700;text-decoration:none}
-  #support-note .support-pay:hover {background:#b92a21;color:#fff}
+  .tip-amounts {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:20px 0 16px}
+  .tip-amounts a {
+    display:flex;align-items:center;justify-content:center;gap:5px;min-height:58px;
+    border-radius:14px;color:#351815;background:#fff6e4;font-size:clamp(1rem,4.4vw,1.26rem);
+    letter-spacing:-.04em;font-weight:650;font-variant-numeric:tabular-nums;text-decoration:none;
+  }
+  .tip-amounts span {color:#bc211c;font-size:.8em}
+  .tip-amounts a:is(:hover,:focus-visible) {background:#bd251e;color:#fff;text-decoration:none}
+  .tip-amounts a:is(:hover,:focus-visible) span {color:inherit}
+  @media (prefers-reduced-motion:no-preference) {
+    .tip-amounts a {transition:transform .2s,background .2s,color .2s}
+    .tip-amounts a:hover {transform:translateY(-3px)}
+  }
   #support-note .support-footer {font-size:.72rem;line-height:1.4;color:#c6c6b8;margin:10px 0 0}
   #support-note [popovertargetaction="hide"] {position:absolute;right:8px;top:8px;width:38px;height:38px;cursor:pointer;font-size:24px;background:none;border:0;color:#fff6e4;border-radius:50%}
   #support-note button:focus-visible,#support-note a:focus-visible {outline:2px solid #fff6e4;outline-offset:3px}

@@ -24,7 +24,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..700&amp;display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
-  <link rel="stylesheet" href="styles.css?v=7042" />
+  <link rel="stylesheet" href="styles.css?v=7044" />
 </head>
 <body>
   <a class="skip" href="#workspace">Skip to scanner</a>
@@ -515,21 +515,24 @@
         <svg class="soda" aria-hidden="true" viewBox="0 0 64 80" fill="none">
           <defs>
             <linearGradient id="cola" x1="0" y1="0" x2="1" y2="0">
-              <stop stop-color="#a51215"/><stop offset=".24" stop-color="#ff5743"/><stop offset=".48" stop-color="#ef201d"/><stop offset=".88" stop-color="#bc0d14"/><stop offset="1" stop-color="#eb3734"/>
+              <stop stop-color="#70747a"/><stop offset=".12" stop-color="#c7cbd0"/><stop offset=".32" stop-color="#ffffff"/><stop offset=".67" stop-color="#d4d6d9"/><stop offset=".9" stop-color="#979ba1"/><stop offset="1" stop-color="#e2e4e7"/>
             </linearGradient>
           </defs>
           <g class="fizz" stroke="#b51f19" stroke-width="1.6" stroke-linecap="round">
             <path d="M12 12v8m-4-4h8m35 6v6m-3-3h6M22 4l2 3M8 29l-3-1"/>
             <circle cx="40" cy="6" r="2"/><circle cx="14" cy="5" r="1"/>
           </g>
-          <g transform="rotate(-13 32 43)" stroke="#4a1716" stroke-width="1.4">
-            <path d="M19 18l-4 7v38l4 6h26l4-6V25l-4-7z" fill="url(#cola)"/>
-            <path d="M15 48q11-14 21-9t13-7v6q-4 9-14 5T15 55" fill="#fff6e7" stroke="none"/>
-            <path d="M19 27v12m0 18v5" stroke="#ffb7a2" stroke-linecap="round"/>
-            <rect x="17" y="14" width="30" height="5" rx="2.5" fill="#fffaf2"/>
-            <rect x="18" y="67" width="28" height="4" rx="2" fill="#dedbd1"/>
-            <path d="M28 14l-3-5q4-3 7 0l3 5" fill="#dddacf"/>
-            <path d="M42 51v9m-4-4.5h8" stroke="#fffaf2" stroke-linecap="round"/>
+          <g transform="rotate(-12 32 43)" stroke="#555961" stroke-width="1.15">
+            <path d="M18 17l-5 7v39l5 6h28l5-6V24l-5-7z" fill="url(#cola)"/>
+            <path d="M14 24h36M14 62h36" stroke="#c71924" stroke-width="2"/>
+            <path d="M17 28v31" stroke="white" opacity=".55"/>
+            <g transform="rotate(-9 32 44)" stroke="none" font-family="Georgia,serif" font-style="italic" font-weight="bold">
+              <text x="19" y="38" fill="#26262b" font-size="11" letter-spacing="-.8">Diet</text>
+              <text x="14.5" y="52" fill="#d00d21" font-size="18" letter-spacing="-1.55">Coke</text>
+            </g>
+            <path d="M27 14l-3-5q5-4 8 0l3 5" fill="#dddfe2"/>
+            <rect x="16" y="14" width="32" height="4" rx="2" fill="url(#cola)"/>
+            <rect x="17" y="67" width="30" height="4" rx="2" fill="url(#cola)"/>
           </g>
         </svg>
         <span class="ticket-copy"><small>Support the project</small>Buy me a Coke</span>
@@ -538,17 +541,15 @@
     </div>
     <div id="support-note" popover role="dialog" aria-labelledby="support-title">
       <button type="button" popovertarget="support-note" popovertargetaction="hide" aria-label="Close">×</button>
-      <p class="support-kicker"><span aria-hidden="true">✦</span> Cheers to cleaner data.</p>
+      <p class="support-kicker">Support the project</p>
       <h3 id="support-title">Buy me a Coke</h3>
-      <p class="support-intro">If the scanner helped you, fuel the next update with an optional tip. Scanning stays free.</p>
-      <figure class="support-payment">
-        <img class="support-qr" src="assets/support-qr.png" alt="Scan Aryan Gupta’s UPI payment QR code" width="787" height="787" loading="lazy" decoding="async"/>
-        <figcaption>Scan with any UPI app <span>Pay to Aryan Gupta</span></figcaption>
-      </figure>
-      <div class="support-upi"><span id="support-upi-id">7666817066@fam</span><button type="button" id="copy-support-upi" aria-label="Copy UPI ID">Copy</button></div>
-      <p class="support-status" id="support-status" role="status"></p>
-      <a class="support-pay" href="upi://pay?pa=7666817066%40fam&amp;pn=Aryan%20Gupta&amp;tn=Deforestation%20Scanner%20support">Open UPI app <span aria-hidden="true">↗</span></a>
-      <p class="support-footer">No fixed amount. Verify the recipient in your UPI app before paying.</p>
+      <p class="support-intro">Choose a one-time tip via UPI.</p>
+      <div class="tip-amounts">
+        <a href="upi://pay?pa=7666817066%40fam&amp;pn=Aryan%20Gupta&amp;tn=Deforestation%20Scanner%20support&amp;am=100&amp;cu=INR" aria-label="Pay ₹100 via UPI">₹100<span aria-hidden="true">↗</span></a>
+        <a href="upi://pay?pa=7666817066%40fam&amp;pn=Aryan%20Gupta&amp;tn=Deforestation%20Scanner%20support&amp;am=200&amp;cu=INR" aria-label="Pay ₹200 via UPI">₹200<span aria-hidden="true">↗</span></a>
+        <a href="upi://pay?pa=7666817066%40fam&amp;pn=Aryan%20Gupta&amp;tn=Deforestation%20Scanner%20support&amp;am=300&amp;cu=INR" aria-label="Pay ₹300 via UPI">₹300<span aria-hidden="true">↗</span></a>
+      </div>
+      <p class="support-footer">Review the amount and recipient in your UPI app before paying.</p>
     </div>
     <div class="section-shell footer-grid">
       <div>
@@ -638,7 +639,7 @@
   <script src="js/studio.js?v=3"></script>
 
   <script type="module" src="js/motion/photographs.js?v=7036"></script>
-  <script type="module" src="js/motion/interactions.js?v=7042"></script>
+  <script type="module" src="js/motion/interactions.js?v=7044"></script>
 
   <!-- Cloudflare Web Analytics -->
   <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "23c05d76c97e4675bec8ac857183a3b4"}'></script>

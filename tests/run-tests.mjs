@@ -525,12 +525,13 @@ function runRepoHygieneTests() {
   for (const banned of ["device-mode-banner", "unlock-limits-link", "detectDeviceProfile", "CONSTRAINED_MAX_AREA_KM2"]) {
     assert.ok(!(html + css + appJs + workerJs).includes(banned), `Found removed identifier: ${banned}`);
   }
-  assert.ok(html.includes("styles.css?v=7042"));
+  assert.ok(html.includes("styles.css?v=7044"));
   assert.ok(html.includes('id="support"') && html.includes("Buy me a Coke"));
   assert.ok(html.indexOf('id="support"') > html.indexOf('<footer'));
-  assert.ok(html.includes('src="assets/support-qr.png"') && fs.statSync(path.join(ROOT, "assets/support-qr.png")).size > 0);
-  assert.ok(html.includes('href="upi://pay?pa=7666817066%40fam') && !html.includes('Tips aren’t set up yet'));
-  assert.ok(html.includes('id="copy-support-upi"') && html.includes('id="support-status"'));
+  const tips = [...html.matchAll(/href="(upi:\/\/pay\?[^"]+)"/g)].map(m => new URL(m[1].replaceAll("&amp;", "&")).searchParams);
+  assert.deepEqual(tips.map(t => t.get("am")), ["100", "200", "300"]);
+  assert.ok(tips.every(t => t.get("cu") === "INR" && t.get("pa") && t.get("pa") === tips[0].get("pa")));
+  assert.ok(!html.includes("support-qr") && !html.includes("copy-support-upi"));
   const scannerTitle = html.indexOf('id="scanner-title"');
   assert.ok(scannerTitle > html.indexOf('id="workspace"') && scannerTitle < html.indexOf('class="workspace-cockpit"'));
   assert.ok(html.includes('aria-labelledby="scanner-title"'));
@@ -539,7 +540,7 @@ function runRepoHygieneTests() {
   assert.ok(html.includes("js/exports.js?v=26"));
   assert.ok(html.includes("app.js?v=7038"));
   assert.ok(html.includes("js/motion/photographs.js?v=7036"));
-  assert.ok(html.includes("js/motion/interactions.js?v=7042"));
+  assert.ok(html.includes("js/motion/interactions.js?v=7044"));
   assert.ok(appJs.includes("./js/worker.js?v=23"));
   // Protected worker.js remains untouched, so its internal importScripts stay pinned at ?v=21
   assert.ok(workerJs.includes("./geo.js?v=21"));
