@@ -2699,7 +2699,22 @@ input[type=text], input[type=number], select { min-height: 40px; }
   #map .leaflet-bar,#map .leaflet-control-layers {border-radius:12px;overflow:visible}
   #map .leaflet-bar a {border-color:#fff3}
   #scan-panel {gap:13px;padding:22px;border-radius:26px;position:relative;z-index:4;scrollbar-width:thin;scrollbar-color:#ffffff45 transparent}
-  .studio-head h2 {margin:0;letter-spacing:-.045em;font-size:1.55rem;font-weight:500}
+  #guide {padding-bottom:clamp(36px,4vw,68px)}
+  .studio-head {
+    width:calc(100% - 2 * var(--gutter));
+    max-width:calc(1792px - 2 * var(--gutter));
+    margin-inline:auto;
+    border-top:1px solid #ffffff30;
+    padding-block:clamp(22px,2.4vw,40px);
+    gap:clamp(10px,1.2vw,22px);
+  }
+  .studio-head svg {width:clamp(24px,2.8vw,48px);color:var(--frost);flex:none}
+  .studio-head h2 {margin:0 auto 0 0;letter-spacing:-.055em;font-size:clamp(1.65rem,4vw,4.25rem);line-height:1.1;font-weight:500;text-wrap:balance}
+  .studio-head #language {flex:none;padding:9px 16px;font-size:.9rem}
+  @media(max-width:380px) {
+    .studio-head svg {display:none}
+    .studio-head #language {padding:8px 12px}
+  }
   #scan-panel .engine-status {position:absolute;clip-path:inset(100%);pointer-events:none}
   #scan-panel .config-block {padding:0;gap:7px;border:0}
   #scan-panel .config-block label {color:#eee;font-size:.86rem;font-weight:450}

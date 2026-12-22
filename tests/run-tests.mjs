@@ -525,7 +525,10 @@ function runRepoHygieneTests() {
   for (const banned of ["device-mode-banner", "unlock-limits-link", "detectDeviceProfile", "CONSTRAINED_MAX_AREA_KM2"]) {
     assert.ok(!(html + css + appJs + workerJs).includes(banned), `Found removed identifier: ${banned}`);
   }
-  assert.ok(html.includes("styles.css?v=7039"));
+  assert.ok(html.includes("styles.css?v=7040"));
+  const scannerTitle = html.indexOf('id="scanner-title"');
+  assert.ok(scannerTitle > html.indexOf('id="workspace"') && scannerTitle < html.indexOf('class="workspace-cockpit"'));
+  assert.ok(html.includes('aria-labelledby="scanner-title"'));
   assert.ok(html.includes("js/geo.js?v=26"));
   assert.ok(html.includes("js/confidence.js?v=26"));
   assert.ok(html.includes("js/exports.js?v=26"));
