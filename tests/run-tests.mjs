@@ -525,7 +525,7 @@ function runRepoHygieneTests() {
   for (const banned of ["device-mode-banner", "unlock-limits-link", "detectDeviceProfile", "CONSTRAINED_MAX_AREA_KM2"]) {
     assert.ok(!(html + css + appJs + workerJs).includes(banned), `Found removed identifier: ${banned}`);
   }
-  assert.ok(html.includes("styles.css?v=7044"));
+  assert.ok(html.includes("styles.css?v=7045"));
   assert.ok(html.includes('id="support"') && html.includes("Buy me a Coke"));
   assert.ok(html.indexOf('id="support"') > html.indexOf('<footer'));
   const tips = [...html.matchAll(/href="(\/api\/support\?[^"]+)"/g)].map(m => new URL(m[1], "https://example.com").searchParams);
@@ -537,11 +537,11 @@ function runRepoHygieneTests() {
   assert.ok(html.includes("js/geo.js?v=26"));
   assert.ok(html.includes("js/confidence.js?v=26"));
   assert.ok(html.includes("js/exports.js?v=26"));
-  assert.ok(html.includes("app.js?v=7038"));
+  assert.ok(html.includes("app.js?v=7039"));
   assert.ok(html.includes("js/motion/photographs.js?v=7036"));
   assert.ok(html.includes("js/motion/interactions.js?v=7044"));
-  assert.ok(appJs.includes("./js/worker.js?v=23"));
-  // Protected worker.js remains untouched, so its internal importScripts stay pinned at ?v=21
+  assert.ok(appJs.includes("./js/worker.js?v=24"));
+  // Unchanged worker dependencies retain their cache keys.
   assert.ok(workerJs.includes("./geo.js?v=21"));
   assert.ok(workerJs.includes("./confidence.js?v=21"));
   assert.ok(workerJs.includes("./idb-cache.js?v=21"));
@@ -582,7 +582,7 @@ function runRepoHygieneTests() {
   }
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
   assert.equal(new Set(ids).size, ids.length, "IDs must be unique");
-  assert.ok(html.includes("js/studio.js?v=3"));
+  assert.ok(html.includes("js/studio.js?v=4"));
   assert.ok(html.includes('id="choose-area" href="#place-search"'));
   assert.ok(html.indexOf('id="choose-area"') < html.indexOf('id="sites"'));
   assert.ok(html.includes("Or try an example location") && !html.includes("Try a forest with real satellite data"));
@@ -594,9 +594,9 @@ function runRepoHygieneTests() {
   for (const [, name] of html.matchAll(/href="#([^"]+)"/g)) {
     assert.ok(ids.includes(name), "Missing destination: " + name);
   }
-  assert.match(photos[0][0], /landsat_madeira_22aug00/);
-  assert.match(photos[0][0], /data-title="Fishbone clearings, Brazil"/);
-  assert.match(photos[2][0], /boliviaradial_oli_2022234/);
+  assert.match(photos[0][0], /boliviaradial_oli_2022234/);
+  assert.match(photos[0][0], /data-title="Radial clearing, Bolivia"/);
+  assert.match(photos[2][0], /landsat_madeira_22aug00/);
   assert.equal(html.match(/class="photographs"/g).length, 1);
   assert.ok(html.includes('aria-describedby="scan-caution status-box"') && html.includes('id="report-caution"'));
   for (const name of ["xingu.webp", "orbit.webp", "expedition.webp", "earth.jpg", "clouds.png", "mark.svg", "stars.svg"]) {
@@ -616,7 +616,7 @@ function runRepoHygieneTests() {
   assert.ok(css.includes("animation-timeline:view()"));
   const gallery = fs.readFileSync(path.join(ROOT, "js/motion/photographs.js"), "utf8");
   assert.ok(!gallery.includes("installLens") && !css.includes(".water-lens"));
-  assert.ok(html.includes('class="scene bolivia"') && css.includes(".scene.bolivia"));
+  assert.ok(html.includes('class="scene current bolivia"') && css.includes(".scene.bolivia"));
   assert.equal(html.match(/class="tilt-stage"/g)?.length, 3);
   const interactions = fs.readFileSync(path.join(ROOT, "js/motion/interactions.js"), "utf8");
   assert.ok(interactions.includes("(pointer: fine) and (prefers-reduced-motion: no-preference)"));

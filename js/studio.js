@@ -225,7 +225,57 @@
     }
   }
   el("language").onclick=()=>{hindi=!hindi;language();};
+  let meterTimer = null;
+  let started = 0, updated = 0, percent = 0, finish = 0;
+  function showTime() {
+    const now = performance.now();
+    const seconds = Math.ceil((finish - now) / 1000);
+    let text = hindi ? "समय का अनुमान…" : "Estimating time…";
+    if (finish && (seconds <= 0 || now - updated > 15000)) {
+      text = hindi ? "अनुमान बदल रहा है…" : "Updating estimate…";
+    } else if (finish) {
+      const duration = seconds >= 60 ? Math.ceil(seconds / 60) + (hindi ? " मिनट" : " min")
+        : seconds + (hindi ? " सेकंड" : "s");
+      text = hindi ? "लगभग " + duration + " शेष" : "About " + duration + " left";
+    }
+    el("scan-eta").textContent = text;
+  }
+  window.stopScanMeter = () => {
+    clearInterval(meterTimer);
+    meterTimer = null;
+    el("scan-meter").classList.add("hidden");
+    el("scan-estimate").hidden = true;
+    el("scan-loss").textContent = el("scan-pending").textContent = "";
+  };
+  window.updateScanMeter = msg => {
+    if (meterTimer === null) return;
+    if (msg.type === "preliminary") {
+      const area = msg.lossHa.toLocaleString(hindi ? "hi-IN" : "en", { maximumFractionDigits: 1 });
+      el("scan-loss").textContent = hindi ? area + " हेक्टेयर संभावित नुकसान" : area + " ha possible canopy loss";
+      el("scan-pending").textContent = msg.years.join("–") + " · " + msg.percentLoss +
+        (hindi ? "% · प्रारंभिक अनुमान। Hansen जाँच जारी है।" : "% · Preliminary estimate. Hansen check pending.");
+      el("scan-estimate").hidden = false;
+      el("scan-estimate").scrollIntoView({block:"nearest"});
+      return;
+    }
+    percent = msg.percent;
+    updated = performance.now();
+    el("scan-bar").value = percent;
+    el("scan-percent").textContent = percent + "%";
+    if (percent >= 10 && updated - started >= 1000) {
+      finish = updated + (updated - started) * (100 - percent) / percent;
+    }
+    showTime();
+  };
   window.addEventListener("ds:scan-state",({detail})=>{
+    window.stopScanMeter();
+    if (detail.running) {
+      started = performance.now();
+      finish = 0;
+      el("scan-meter").classList.remove("hidden");
+      meterTimer = setInterval(showTime, 1000);
+      window.updateScanMeter({ percent: 0 });
+    }
     if (detail.running) {
       el("log").hidden=true;
       el("log").open=false;
@@ -241,6 +291,7 @@
     const year=message.match(/\b20\d{2}\b/)?.[0] || "";
     const count=message.match(/\d+\/\d+/)?.[0] || "";
     const steps=[
+      [/cached Hansen/i,"Reusing saved Hansen data","सहेजे गए Hansen आँकड़ों का उपयोग"],
       [/Hansen/i,"Checking a second satellite record","दूसरे उपग्रह के आँकड़ों से मिलान"],
       [/detecting/i,"Comparing tree cover","हरित आवरण की तुलना"],
       [/cloud-masked/i,"Filtering clouds and shadows","बादल और छाया हटा रहे हैं"],

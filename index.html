@@ -24,7 +24,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300..700&amp;display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
-  <link rel="stylesheet" href="styles.css?v=7044" />
+  <link rel="stylesheet" href="styles.css?v=7045" />
 </head>
 <body>
   <a class="skip" href="#workspace">Skip to scanner</a>
@@ -33,12 +33,12 @@
   <main>
     <div class="feature-story">
       <div class="photographs" aria-hidden="true">
-        <img class="scene current" src="https://assets.science.nasa.gov/dynamicimage/assets/science/esd/eo/images/imagerecords/3000/3801/landsat_madeira_22aug00_28.5m.jpg?fit=clip&amp;w=2000" fetchpriority="high" alt=""
-          data-title="Fishbone clearings, Brazil" data-credit="Landsat 7 · NASA" data-source="https://science.nasa.gov/earth/earth-observatory/northern-bolivia-border-3801/"/>
+        <img class="scene current bolivia" src="https://assets.science.nasa.gov/dynamicimage/assets/science/esd/eo/images/imagerecords/150000/150257/boliviaradial_oli_2022234_lrg.jpg?fit=clip&amp;w=2000" fetchpriority="high" alt=""
+          data-title="Radial clearing, Bolivia" data-credit="Landsat 8 · NASA" data-source="https://science.nasa.gov/earth/earth-observatory/patterns-of-forest-change-in-bolivia-150257/"/>
         <img class="scene" src="assets/expedition.webp" fetchpriority="low" decoding="async" alt=""
           data-title="Earth at night" data-credit="NASA · ISS Expedition 41" data-source="https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?mission=ISS041&amp;roll=E&amp;frame=67634"/>
-        <img class="scene bolivia" src="https://assets.science.nasa.gov/dynamicimage/assets/science/esd/eo/images/imagerecords/150000/150257/boliviaradial_oli_2022234_lrg.jpg?fit=clip&amp;w=2000" fetchpriority="low" decoding="async" alt=""
-          data-title="Radial clearing, Bolivia" data-credit="Landsat 8 · NASA" data-source="https://science.nasa.gov/earth/earth-observatory/patterns-of-forest-change-in-bolivia-150257/"/>
+        <img class="scene" src="https://assets.science.nasa.gov/dynamicimage/assets/science/esd/eo/images/imagerecords/3000/3801/landsat_madeira_22aug00_28.5m.jpg?fit=clip&amp;w=2000" fetchpriority="low" decoding="async" alt=""
+          data-title="Fishbone clearings, Brazil" data-credit="Landsat 7 · NASA" data-source="https://science.nasa.gov/earth/earth-observatory/northern-bolivia-border-3801/"/>
       </div>
     <section class="hero-section" id="hero" aria-labelledby="hero-title">
       <div class="section-shell hero-grid">
@@ -55,8 +55,8 @@
         <div class="hero-foot">
           <a class="scroll-link" href="#case-study"><span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18m-7-7 7 7 7-7"/></svg></span> Scroll to explore</a>
           <div class="gallery" role="group" aria-label="Featured photography">
-            <a id="photo-source" target="_blank" rel="noopener noreferrer" href="https://science.nasa.gov/earth/earth-observatory/northern-bolivia-border-3801/">
-              <span id="photo-title">Fishbone clearings, Brazil</span><span id="photo-credit">Landsat 7 · NASA</span>
+            <a id="photo-source" target="_blank" rel="noopener noreferrer" href="https://science.nasa.gov/earth/earth-observatory/patterns-of-forest-change-in-bolivia-150257/">
+              <span id="photo-title">Radial clearing, Bolivia</span><span id="photo-credit">Landsat 8 · NASA</span>
             </a>
             <span class="photo-count" hidden><b id="photo-number">01</b><i></i><span id="photo-total">03</span></span>
             <button type="button" id="photo-toggle" aria-label="Pause slideshow" hidden>
@@ -178,6 +178,14 @@
             <div class="loss-caution" id="scan-caution"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" width="18" height="18"><path d="M10.3 4a2 2 0 0 1 3.4 0L22 18a2 2 0 0 1-1.7 3H3.7A2 2 0 0 1 2 18zM12 9v5m0 3v.2"/></svg><div><strong>Possible canopy loss</strong>Wildfires, harvests and seasonal leaf fall can look like deforestation.</div></div>
             <a data-results href="#results" class="text-link hidden">Results</a>
             <div id="status-box" class="status-box hidden" role="status" aria-live="polite"></div>
+            <section id="scan-meter" class="hidden" aria-label="Scan progress">
+              <div class="scan-readout"><strong id="scan-percent">0%</strong><span id="scan-eta"></span></div>
+              <progress id="scan-bar" aria-label="Estimated scan progress" max="100" value="0"></progress>
+              <div id="scan-estimate" role="status" hidden>
+                <strong id="scan-loss"></strong>
+                <span id="scan-pending"></span>
+              </div>
+            </section>
             <details id="log" hidden><summary>Processing details</summary><pre></pre></details>
             <div class="tool-row"><button id="save-area">＋ Save area</button><button id="history">My scans</button><button title="Share coordinates and scan settings" id="share-area">Copy link</button></div>
             <p id="tool-note" role="status"></p>
@@ -610,7 +618,7 @@
         <li><strong>Cloudflare Web Analytics:</strong> cookieless aggregate page-view counts.</li>
       </ul>
       <h4>Saved places and scan history</h4><p>Saved locations and optional recent summaries use local storage on this browser. Remove entries in My scans. Shared links include coordinates and settings. Anyone with the link can reopen them.</p><h4>Local IndexedDB cache &amp; clearing data</h4>
-      <p>Finished Sentinel-2 composites are stored locally in IndexedDB (<code>deforestation-scanner-cache</code> / <code>composites</code>) with a strict LRU cap of 6 entries so repeat scans reload instantly. Field notes stay only in the current tab. To delete cached composites at any time, clear site data/storage for this origin in your browser settings.</p>
+      <p>For faster repeat scans, this browser can store six Sentinel-2 composites and three Hansen reference grids in IndexedDB. Cache keys include the selected coordinates and dates, even with scan history off. Clear site data in browser settings to remove these records. Field notes stay only in the current tab.</p>
       <div class="dialog-links">
         <a href="docs/privacy.html" target="_blank" rel="noopener noreferrer">Full Privacy Documentation</a>
         <a href="https://github.com/Aryan2739/DEFORESTATION-SCANNER" target="_blank" rel="noopener noreferrer">GitHub Repository</a>
@@ -652,8 +660,8 @@
   <script src="js/geo.js?v=26"></script>
   <script src="js/confidence.js?v=26"></script>
   <script src="js/exports.js?v=26"></script>
-  <script src="app.js?v=7038"></script>
-  <script src="js/studio.js?v=3"></script>
+  <script src="app.js?v=7039"></script>
+  <script src="js/studio.js?v=4"></script>
 
   <script type="module" src="js/motion/photographs.js?v=7036"></script>
   <script type="module" src="js/motion/interactions.js?v=7044"></script>

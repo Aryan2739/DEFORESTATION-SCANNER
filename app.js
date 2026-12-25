@@ -871,6 +871,12 @@ function renderResults(r) {
   );
 }
 
+function limitedConnection(connection) {
+  return Boolean(connection && (connection.saveData ||
+    ["slow-2g", "2g", "3g"].includes(connection.effectiveType) ||
+    (connection.downlink > 0 && connection.downlink < 1.5)));
+}
+
 function setRunningState(running) {
   const btn = el("run-btn");
   const cancelBtn = el("cancel-btn");
@@ -915,6 +921,7 @@ function cancelAnalysis() {
     cancelBtn.textContent = "Cancelling...";
   }
   showStatus("Cancelling in-flight requests...");
+  window.stopScanMeter?.();
   analysisWorker.postMessage({ type: "cancel", requestId: reqId });
 
   clearCancelTimer();
@@ -932,11 +939,20 @@ function cancelAnalysis() {
 
 function ensureWorker() {
   if (analysisWorker) return analysisWorker;
-  analysisWorker = new Worker("./js/worker.js?v=23");
+  analysisWorker = new Worker("./js/worker.js?v=24");
 
   analysisWorker.onmessage = (ev) => {
     const msg = ev.data;
     if (!msg || msg.requestId !== activeRequestId) return;
+    if (cancelFallbackTimer && msg.type !== "cancelled") {
+      if (msg.type !== "done" && msg.type !== "error") return;
+      msg.type = "cancelled";
+    }
+
+    if (msg.type === "scan-progress" || msg.type === "preliminary") {
+      window.updateScanMeter?.(msg);
+      return;
+    }
 
     if (msg.type === "progress") {
       if (window.scanProgress) window.scanProgress(msg.message);
@@ -1016,7 +1032,7 @@ function runAnalysis(profileOverride = null) {
     forest_thresh: parseFloat(el("forest-thresh").value),
     min_drop: parseFloat(el("min-drop").value),
     biomass: parseInt(el("biomass").value, 10),
-    device_profile: effectiveProfile,
+    device_profile: { ...effectiveProfile, limitedNetwork: limitedConnection(navigator.connection) },
   };
 
   const errors = GeoUtils.validateRunParams(
@@ -1037,7 +1053,7 @@ function runAnalysis(profileOverride = null) {
   clearResultMapOverlays();
   setRunningState(true);
   showStatus("Finding satellite images for the selected years…");
-  el("status-box").scrollIntoView({ block: "nearest" });
+  el("scan-meter").scrollIntoView({ block: "nearest" });
 
   try {
     const worker = ensureWorker();

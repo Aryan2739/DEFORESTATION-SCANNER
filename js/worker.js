@@ -21,6 +21,12 @@ const MONTH_LABELS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "S
 let compositeCacheLimit = DEFAULT_COMPOSITE_CACHE_LIMIT;
 const compositeCache = new Map();
 const idbCompositeCache = IdbCacheUtils.createCompositeIdbCache({ maxEntries: 6 });
+// Keep validation data separate so that it never evicts Sentinel imagery.
+const referenceCache = IdbCacheUtils.createCompositeIdbCache({
+  dbName: "deforestation-scanner-hansen", maxEntries: 3
+});
+const referenceMemory = new Map();
+const MAX_REFERENCE_BYTES = 4 * 1024 * 1024;
 let activeAbortController = null;
 let activeWorkerRequestId = null;
 
@@ -487,7 +493,29 @@ function sampleRgbBilinear(visR, visG, visB, win, srcX, srcY) {
   ];
 }
 
-async function readItemOntoGrid(item, grid, targetCrs, res, signal) {
+async function mapBands(assets, limit, read, signal, onBand) {
+  const results = new Array(assets.length);
+  let next = 0;
+  let failed = false;
+  async function consume() {
+    while (!failed && next < assets.length) {
+      throwIfAborted(signal);
+      const index = next++;
+      try {
+        results[index] = await read(assets[index]);
+        throwIfAborted(signal);
+        onBand?.();
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  }
+  await Promise.all(Array.from({length: Math.min(assets.length, limit)}, consume));
+  return results;
+}
+
+async function readItemOntoGrid(item, grid, targetCrs, res, signal, bandLimit = 6, onBand) {
   throwIfAborted(signal);
   const targetUtm = GeoUtils.parseEpsgUtm(targetCrs);
   const itemCrs = getItemEpsg(item) || targetCrs;
@@ -530,9 +558,8 @@ async function readItemOntoGrid(item, grid, targetCrs, res, signal) {
     return { name, asset };
   });
 
-  // Read all 6 COG windows for this item concurrently via HTTP Range requests
-  const loaded = await Promise.all(
-    bandAssets.map(async ({ name, asset }) => {
+  // Queue band reads on constrained connections without dropping any bands.
+  const loaded = await mapBands(bandAssets, bandLimit, async ({ name, asset }) => {
       const stepLabel = `Reading ${item.id} (${name})`;
       const info = await openBestOverview(asset.href, res, stepLabel, signal);
       try {
@@ -579,8 +606,7 @@ async function readItemOntoGrid(item, grid, targetCrs, res, signal) {
         info.tiff = null;
         info.image = null;
       }
-    })
-  );
+    }, signal, onBand);
 
   throwIfAborted(signal);
 
@@ -725,11 +751,15 @@ async function findStacItemsWithRelax(bbox, year, m1, m2, maxCloud, signal) {
 
 async function buildComposite(
   requestId, bbox, year, m1, m2, maxCloud, res,
-  prefetched = null, sceneConcurrency = DEFAULT_SCENE_CONCURRENCY, signal = null
+  prefetched = null, sceneConcurrency = DEFAULT_SCENE_CONCURRENCY, signal = null,
+  bandLimit = 6, reportFraction = () => {}
 ) {
   throwIfAborted(signal);
   const key = getCacheKey(bbox, year, m1, m2, maxCloud, res);
-  const cached = await cacheGetWithIdb(key);
+  // A supplied scene list means preflight already checked persistent storage.
+  // On a preflight hit, recheck cache in case a long timeline evicted the year.
+  const cached = prefetched ? cacheGet(key) : await cacheGetWithIdb(key);
+  throwIfAborted(signal);
   if (cached) {
     postProgress(requestId, `Using cached Sentinel-2 L2A composite for ${year}...`);
     return cached;
@@ -806,6 +836,8 @@ async function buildComposite(
   const sampledByIdx = new Array(tasks.length);
   let nextIdx = 0;
   let completedCount = 0;
+  let bandsRead = 0;
+  const onBand = () => reportFraction(0.9 * ++bandsRead / (tasks.length * 6));
   postProgress(requestId, `Reading ${year} scenes (0/${tasks.length}, ${res} m)...`);
 
   async function runSceneWorker() {
@@ -813,9 +845,10 @@ async function buildComposite(
       throwIfAborted(signal);
       const idx = nextIdx++;
       const { item } = tasks[idx];
-      const sampled = await readItemOntoGrid(item, grid, crs, res, signal);
+      const sampled = await readItemOntoGrid(item, grid, crs, res, signal, bandLimit, onBand);
       sampledByIdx[idx] = sampled;
       completedCount += 1;
+      reportFraction(0.9 * completedCount / tasks.length);
       postProgress(
         requestId,
         `Reading ${year} scenes (${completedCount}/${tasks.length}, ${res} m, latest: ${item.id})...`
@@ -1530,12 +1563,45 @@ function computeHansenAccuracy(pred, truthStrict, truthBuffered, rgbU8, srcW, wi
   return { acc, accImgRgba };
 }
 
+async function cachedReference(requestId, bbox, base, width, height, req, cacheSize, signal) {
+  const key = JSON.stringify([HANSEN_VERSIONS[0], bbox, base.crs, base.transform,
+    width, height, req.res, req.y1, req.y2]);
+  const n = width * height;
+  const eligible = n * 2 <= MAX_REFERENCE_BYTES;
+  if (eligible) {
+    const hit = referenceMemory.get(key) || await referenceCache.get(key);
+    throwIfAborted(signal);
+    if (hit?.truth?.version === HANSEN_VERSIONS[0] &&
+        hit.truth.truthStrict?.length === n && hit.truth.truthBuffered?.length === n) {
+      referenceMemory.delete(key);
+      referenceMemory.set(key, hit);
+      if (referenceMemory.size > 3) referenceMemory.delete(referenceMemory.keys().next().value);
+      postProgress(requestId, "Reusing cached Hansen reference.");
+      // The caller releases its buffered mask after comparison.
+      return { ...hit, truth: { ...hit.truth } };
+    }
+  }
+  const result = await loadHansenTruth(requestId, bbox, base.crs, base.transform,
+    width, height, req.y1, req.y2, cacheSize, signal);
+  throwIfAborted(signal);
+  // Do not preserve failures or fallback years. New dataset versions change the key.
+  if (eligible && result.truth?.version === HANSEN_VERSIONS[0]) {
+    const saved = { ...result, truth: { ...result.truth } };
+    referenceMemory.set(key, saved);
+    if (referenceMemory.size > 3) referenceMemory.delete(referenceMemory.keys().next().value);
+    void referenceCache.set(key, saved).catch(() => {});
+  }
+  return result;
+}
+
 async function runAnalysis(req, signal) {
   throwIfAborted(signal);
   const { requestId } = req;
   const profile = req.device_profile || { mode: "standard" };
   const isLightMode = profile.mode === "light";
-  const sceneConcurrency = isLightMode
+  const limited = profile.limitedNetwork === true;
+  const bandLimit = limited ? 2 : isLightMode ? 3 : 6;
+  const sceneConcurrency = limited ? 1 : isLightMode
     ? Math.max(1, Math.min(2, Number(profile.sceneConcurrency) || 1))
     : DEFAULT_SCENE_CONCURRENCY;
   const hansenCacheSize = isLightMode
@@ -1568,15 +1634,25 @@ async function runAnalysis(req, signal) {
 
   // Parallel STAC pre-flight across every requested year before downloading any COG pixels
   const allYears = [req.y1, ...years];
+  // Estimated progress is driven by completed work, never by a timer.
+  let lastPercent = 0;
+  function progress(percent) {
+    const value = Math.floor(percent);
+    if (value <= lastPercent || signal.aborted) return;
+    lastPercent = value;
+    self.postMessage({type: "scan-progress", requestId, percent: value});
+  }
+  let searched = 0;
   postProgress(requestId, `Checking Sentinel-2 scene availability for ${allYears.join(", ")}...`);
   const preflightResults = await Promise.all(
     allYears.map(async (yr) => {
       const cached = await cacheGetWithIdb(getCacheKey(bbox, yr, req.m1, req.m2, req.max_cloud, req.res));
-      if (cached) {
-        return { year: yr, cached: true, items: null, effectiveCloud: req.max_cloud, cloudNote: cached.cloudNote };
-      }
-      const resInfo = await findStacItemsWithRelax(bbox, yr, req.m1, req.m2, req.max_cloud, signal);
-      return { year: yr, cached: false, ...resInfo };
+      throwIfAborted(signal);
+      const entry = cached
+        ? { year: yr, cached: true, items: null, effectiveCloud: req.max_cloud, cloudNote: cached.cloudNote }
+        : { year: yr, cached: false, ...await findStacItemsWithRelax(bbox, yr, req.m1, req.m2, req.max_cloud, signal) };
+      progress(8 * ++searched / allYears.length);
+      return entry;
     })
   );
   throwIfAborted(signal);
@@ -1613,12 +1689,20 @@ async function runAnalysis(req, signal) {
     );
   }
 
+  const usable = allYears.filter(yr => !skippedYears.has(yr));
+  const workWeight = yr => preflightByYear.get(yr).cached ? 0.05 : 1;
+  const totalWeight = usable.reduce((sum, yr) => sum + workWeight(yr), 0);
+  let completedWeight = 0;
+  const yearProgress = (yr, fraction) => progress(8 + (req.check_acc ? 75 : 86) *
+    (completedWeight + workWeight(yr) * fraction) / totalWeight);
   const baseComp = await buildComposite(
     requestId, bbox, req.y1, req.m1, req.m2, req.max_cloud, req.res,
     preflightByYear.get(req.y1).cached ? null : preflightByYear.get(req.y1),
     sceneConcurrency,
-    signal
+    signal, bandLimit, fraction => yearProgress(req.y1, fraction)
   );
+  yearProgress(req.y1, 1);
+  completedWeight += workWeight(req.y1);
   if (baseComp.cloudNote) warnings.push(baseComp.cloudNote);
   const haPx = (req.res * req.res) / 10000.0;
 
@@ -1637,6 +1721,11 @@ async function runAnalysis(req, signal) {
   let finalLossCount = 0;
   let targetCompRef = null;
   let targetScenes = 0;
+  let reference = null;
+  let referenceReady = false;
+  const readReference = (width, height) => cachedReference(
+    requestId, bbox, baseComp, width, height, req, hansenCacheSize, signal
+  );
 
   for (const yr of years) {
     throwIfAborted(signal);
@@ -1644,22 +1733,33 @@ async function runAnalysis(req, signal) {
     const entry = preflightByYear.get(yr);
     let yrComp;
     try {
+      // Attach rejection handling immediately so target failure or cancellation
+      // can safely terminate the reference request before we await it.
+      if (yr === req.y2 && req.check_acc && !isLightMode && !limited && !entry.cached) {
+        reference = readReference(baseComp.width, baseComp.height).then(
+          value => { referenceReady = true; return { value }; },
+          error => ({ error })
+        );
+      }
       yrComp = await buildComposite(
         requestId, bbox, yr, req.m1, req.m2, req.max_cloud, req.res,
         entry.cached ? null : entry,
         sceneConcurrency,
-        signal
+        signal, bandLimit, fraction => yearProgress(yr, fraction)
       );
     } catch (err) {
       if (isAbortError(err, signal)) throw makeAbortError();
       if (yr !== req.y2) {
         warnings.push(`Skipped ${yr} in timeline: ${err?.message || "no usable scenes"}.`);
+        completedWeight += workWeight(yr);
         continue;
       }
       throw err;
     }
     throwIfAborted(signal);
     if (yrComp.cloudNote) warnings.push(yrComp.cloudNote);
+    yearProgress(yr, 1);
+    completedWeight += workWeight(yr);
     if (yrComp.meta?.cloudRelaxed && !relaxedYears.includes(yr)) relaxedYears.push(yr);
     for (const tk of yrComp.meta?.mgrsTiles || []) allMgrsTiles.add(tk);
 
@@ -1748,9 +1848,18 @@ async function runAnalysis(req, signal) {
   let hansenVer = null;
 
   if (req.check_acc) {
-    const hResult = await loadHansenTruth(
-      requestId, bbox, baseComp.crs, baseComp.transform, finalWidth, finalHeight, req.y1, req.y2, hansenCacheSize, signal
-    );
+    // detectLoss intersects the grids. Re-read on the exact output grid if
+    // an older cached composite had different dimensions.
+    const matchesGrid = finalWidth === baseComp.width && finalHeight === baseComp.height;
+    progress(86);
+    if (!referenceReady || !matchesGrid) {
+      self.postMessage({ type: "preliminary", requestId, lossHa: facts.canopy_loss_detected_ha,
+        percentLoss: pctLoss, years: [req.y1, req.y2] });
+      postProgress(requestId, "Checking Hansen reference against detected changes...");
+    }
+    const pending = reference && matchesGrid ? await reference : null;
+    if (pending?.error) throw pending.error;
+    const hResult = pending ? pending.value : await readReference(finalWidth, finalHeight);
     throwIfAborted(signal);
     if (hResult.warning) warnings.push(hResult.warning);
     if (hResult.truth) {
@@ -1778,6 +1887,7 @@ async function runAnalysis(req, signal) {
 
   throwIfAborted(signal);
 
+  progress(96);
   // Compute target-pair spectral change rasters (base - target; positive = drop/loss)
   const nFinal = finalWidth * finalHeight;
   let pairValid = new Uint8Array(nFinal);
@@ -1970,6 +2080,8 @@ self.onmessage = async (ev) => {
       });
       return;
     }
+    // A failed target can leave a concurrent reference download in flight.
+    controller.abort();
     self.postMessage({
       type: "error",
       requestId: msg.requestId,

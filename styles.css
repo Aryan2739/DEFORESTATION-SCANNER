@@ -2268,6 +2268,38 @@ input[type=text], input[type=number], select { min-height: 40px; }
 #run-btn { font-size: .94rem; }
 #cancel-btn { color: #cbcbcb; }
 #status-box { overflow-wrap: anywhere; }
+#scan-meter {
+  display: grid;
+  gap: 8px;
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
+}
+#scan-meter.hidden, #scan-estimate[hidden] { display: none; }
+.scan-readout { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+#scan-eta, #scan-pending { color: #dddeda; }
+#scan-bar {
+  display: block;
+  width: 100%;
+  height: 5px;
+  overflow: hidden;
+  border: none;
+  border-radius: 10px;
+  background: #ffffff26;
+  appearance: none;
+}
+#scan-bar::-webkit-progress-bar { background: transparent; }
+#scan-bar::-webkit-progress-value { background: #f6d598; border-radius: 10px; }
+#scan-bar::-moz-progress-bar { background: #f6d598; border-radius: 10px; }
+#scan-estimate {
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid #f6d59844;
+  background: #f6d5980c;
+  line-height: 1.4;
+}
+#scan-loss { color: #f6d598; font-size: 1rem; }
 .metric-val { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .metric-disturbance .metric-val { color: #b5b5b5; }
 .metric-warning .metric-val { color: #cecece; }

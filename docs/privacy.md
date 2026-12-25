@@ -24,6 +24,8 @@ The application has no custom storage backend, so analysis inputs are sent direc
 
 To avoid re-downloading identical Sentinel-2 composites across page reloads, `js/idb-cache.js` stores finished annual composites in your browser's IndexedDB database:
 
+When you enable verification, this browser also keeps up to three successful Hansen reference grids (up to 4 MiB each) in deforestation-scanner-hansen. Keys include area coordinates, grid geometry, dataset version and comparison years. Both caches operate even with scan history off. Clear site data to remove both.
+
 - **Database / store:** `deforestation-scanner-cache` / `composites`
 - **Cache key:** schema version (`v1`), rounded bounding box (5 decimal places), year, start/end months, max cloud %, and resolution.
 - **Contents:** finished RGB (`uint8`) and spectral index (`NDVI`, `NBR`, `NDWI`, `validMask`) typed arrays plus scene acquisition metadata.
