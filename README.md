@@ -13,7 +13,7 @@ A browser-based geospatial platform for multi-spectral **canopy loss** detection
 
 ## Demo
 
-https://github.com/user-attachments/assets/955a35ae-c6b4-4461-975d-a117baf05df5
+https://github.com/user-attachments/assets/24ddda25-9336-4071-bc54-3a123ef589c7
 
 ## Architecture
 
